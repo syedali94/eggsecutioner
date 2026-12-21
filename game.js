@@ -1,7 +1,7 @@
 'use strict';
 // Eggsecutioner — 2D action platformer. Canvas engine, no dependencies.
 (() => {
-  const GAME_VERSION = '0.6.0';
+  const GAME_VERSION = '0.7.0';
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
 
@@ -270,7 +270,30 @@
     introSeen: false,
     cornCollected: {}  // levelIndex -> [pickup indices] already banked (one-time corn)
   }, loadedSave);
-  function persistSave() { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); }
+  function mergeCloudSave(cloud) {
+    if (!cloud) return;
+    save.corn = Math.max(save.corn, cloud.corn || 0);
+    save.unlockedLevel = Math.max(save.unlockedLevel, cloud.unlocked_level || 1);
+    save.endlessBest = Math.max(save.endlessBest || 0, cloud.endless_best || 0);
+    const cstars = cloud.stars || {};
+    for (const k of Object.keys(cstars)) save.stars[k] = Math.max(save.stars[k] || 0, cstars[k] || 0);
+    const cw = cloud.weapons || [];
+    for (const w of cw) if (!save.weapons.includes(w)) save.weapons.push(w);
+    const cc = cloud.corn_collected || {};
+    for (const lv of Object.keys(cc)) {
+      const mine = save.cornCollected[lv] || [];
+      save.cornCollected[lv] = [...new Set([...mine, ...cc[lv]])];
+    }
+    save.introSeen = save.introSeen || !!cloud.intro_seen;
+    persistSave();
+  }
+  if (window.__eggCloud && window.__eggCloud.configured) {
+    window.__eggCloud.pullSave().then(mergeCloudSave);
+  }
+  function persistSave() {
+    localStorage.setItem(SAVE_KEY, JSON.stringify(save));
+    if (window.__eggCloud) window.__eggCloud.pushSave(save);
+  }
 
   // ---------- weapons ----------
   const WEAPONS = {
@@ -483,6 +506,8 @@
   let particles = [];
   let camX = 0, camY = 0;
   let kills = 0, runCorn = 0, elapsed = 0, combo = 0, comboT = 0;
+  // endless Coop Defense: waves of syndicate attackers, score = waves survived
+  const endless = { active: false, wave: 0, breakT: 0, pending: false };
   let hitStop = 0;
   let shakeT = 0, shakeMag = 0, shakeDur = 1;
 
@@ -551,6 +576,7 @@
 
   function loadLevel(index) {
     combo = 0; comboT = 0;
+    endless.active = false;
     levelIndex = index;
     level = LEVELS[index];
     player = makePlayer(level.spawn);
@@ -1629,6 +1655,7 @@
       drawControlHints();
       drawCoopLockedHint();
       drawComboMeter();
+      drawEndlessHud();
     }
     ctx.restore();
   }
@@ -1705,6 +1732,7 @@
     ui.hud.hidden = false;
     ui.touchControls.hidden = !IS_TOUCH;
     updateHud();
+    if (window.__eggCloud) window.__eggCloud.track('level_start', index, {});
   }
 
   function showLevelSelect() {
@@ -1724,6 +1752,13 @@
       }
       ui.levelGrid.appendChild(tile);
     });
+    // endless mode tile — always open, shows your best wave
+    const etile = document.createElement('button');
+    etile.className = 'level-tile endless-tile';
+    const best = save.endlessBest || 0;
+    etile.innerHTML = `<span>∞</span><span class="stars">${best ? 'best: wave ' + best : 'survive!'}</span><span class="level-name">Coop Defense</span>`;
+    etile.addEventListener('click', () => { audio.ensure(); startEndless(); });
+    ui.levelGrid.appendChild(etile);
     setOverlay(ui.levelSelectOverlay, true);
   }
 
@@ -1744,6 +1779,7 @@
     ui.completeTitle.textContent = `${level.name} Complete`;
     ui.starRow.textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
     ui.completeStats.textContent = `Kills ${kills}/${level.killTarget} · Corn +${runCorn} · Health ${Math.round(player.hp)}`;
+    if (window.__eggCloud) window.__eggCloud.track('level_complete', levelIndex, { stars, kills, hp: Math.round(player.hp), corn: runCorn });
     const nextIsOpen = levelIndex + 1 < LEVELS.length && !LEVELS[levelIndex + 1].locked;
     document.getElementById('nextLevelButton').style.display = nextIsOpen ? '' : 'none';
     setOverlay(ui.completeOverlay, true);
@@ -1751,15 +1787,168 @@
 
   function showDeath() {
     mode = 'dead';
+      if (endless.active) {
+      const newBest = endless.wave > (save.endlessBest || 0);
+      save.endlessBest = Math.max(save.endlessBest || 0, endless.wave);
+      persistSave();
+      ui.deadStats.textContent = `Survived to wave ${endless.wave}${newBest ? ' — NEW BEST!' : ' (best: ' + save.endlessBest + ')'} · Kills ${kills} · Corn +${runCorn}`;
+      if (window.__eggCloud) {
+        window.__eggCloud.track('endless_death', levelIndex, { wave: endless.wave, kills });
+        endlessSubmitFlow(endless.wave, kills, Math.round(performance.now() - (endless.runStart || performance.now())));
+      }
+    } else {
       ui.deadStats.textContent = `Kills ${kills}/${level.killTarget} · Corn +${runCorn} (safe in the bank)`;
+      if (window.__eggCloud) window.__eggCloud.track('death', levelIndex, { x: Math.round(player.x), kills, hp_lost: 100 - Math.round(player.hp) });
+    }
     setOverlay(ui.deadOverlay, true);
   }
 
+  // ---------- endless leaderboard ----------
+  function renderLeaderboard(rows, highlightWave) {
+    const box = document.getElementById('leaderboardBox');
+    if (!box) return;
+    if (!rows || !rows.length) { box.style.display = 'none'; return; }
+    box.style.display = '';
+    box.innerHTML = '<div style="font:700 12px system-ui;letter-spacing:1px;color:#ffd91a;margin-bottom:2px;">COOP DEFENSE LEADERBOARD</div>' +
+      rows.map((r, i) => {
+        const hot = highlightWave && r.wave === highlightWave ? ' style="color:#fff;"' : '';
+        return `<div${hot}>${i + 1}. ${r.name.replace(/[<>&]/g, '')} — wave ${r.wave} (${r.kills} kills)</div>`;
+      }).join('');
+  }
+
+  function endlessSubmitFlow(wave, kills, durationMs) {
+    const cloud = window.__eggCloud;
+    const nameRow = document.getElementById('lbNameRow');
+    if (!cloud || !cloud.configured) return;
+    // leaderboard always renders, submit happens if we have a name
+    cloud.fetchLeaderboard(8).then((rows) => renderLeaderboard(rows, wave));
+    const name = cloud.playerName();
+    if (name) {
+      cloud.submitScore({ wave, kills, durationMs }).then((res) => {
+        if (res.ok) cloud.fetchLeaderboard(8).then((rows) => renderLeaderboard(rows, wave));
+      });
+    } else if (nameRow && wave >= 2) {
+      // worth leaderboard-ing: offer the name prompt once per death
+      nameRow.style.display = '';
+    }
+  }
+
+  const lbNameButton = document.getElementById('lbNameButton');
+  if (lbNameButton) {
+    lbNameButton.addEventListener('click', () => {
+      const input = document.getElementById('lbNameInput');
+      const name = (input.value || '').trim().replace(/[^A-Za-z0-9 ]/g, '').slice(0, 20);
+      if (!name || !window.__eggCloud) return;
+      window.__eggCloud.setPlayerName(name);
+      document.getElementById('lbNameRow').style.display = 'none';
+      const durationMs = Math.round(performance.now() - (endless.runStart || performance.now()));
+      window.__eggCloud.submitScore({ wave: endless.wave, kills, durationMs }).then(() => {
+        window.__eggCloud.fetchLeaderboard(8).then((rows) => renderLeaderboard(rows, endless.wave));
+      });
+    });
+  }
+
   function checkLevelEnd() {
-    if (player.dead || mode !== 'playing') return;
+    if (player.dead || mode !== 'playing' || endless.active) return;
     if (player.x + player.w >= level.endX && kills >= level.killTarget) {
       showComplete();
     }
+  }
+
+  // ---------- endless Coop Defense ----------
+  function startEndless() {
+    loadLevel(0); // the barnyard is home — defend it
+    endless.active = true;
+    endless.runStart = performance.now();
+    endless.wave = 0;
+    endless.breakT = 1.5;
+    endless.pending = false;
+    enemies = [];
+    mode = 'playing';
+    clearOverlays();
+    ui.hud.hidden = false;
+    ui.touchControls.hidden = !IS_TOUCH;
+    updateHud();
+    audio.music.start(audio);
+    if (window.__eggCloud) window.__eggCloud.track('endless_start', 0, {});
+  }
+
+  function waveComposition(w) {
+    // escalating waves: rats first, foxes join at 3, crows at 4,
+    // variants start mixing in at 6
+    const comp = [];
+    const count = Math.min(2 + w, 9);
+    for (let i = 0; i < count; i++) {
+      if (w >= 6 && i % 4 === 3) comp.push(['ratx', 'foxx', 'crowx'][i % 3]);
+      else if (w >= 4 && i % 3 === 2) comp.push('crow');
+      else if (w >= 3 && i % 3 === 1) comp.push('fox');
+      else comp.push('rat');
+    }
+    return comp;
+  }
+
+  function spawnWave() {
+    endless.wave++;
+    const comp = waveComposition(endless.wave);
+    const W = level.width;
+    for (let i = 0; i < comp.length; i++) {
+      const type = comp[i];
+      const fromLeft = i % 2 === 0;
+      const x = fromLeft ? 80 + Math.random() * 120 : W - 320 - Math.random() * 120;
+      const isAir = type === 'crow' || type === 'crowx';
+      const e = makeEnemy({
+        type, x, y: isAir ? 500 : 900,
+        patrol: [Math.max(40, x - 260), Math.min(W - 40, x + 260)]
+      });
+      // waves harden as they go — this is the difficulty curve of the mode
+      if (type !== 'boss') e.hp = Math.ceil(e.hp * (1 + (endless.wave - 1) * 0.12));
+      enemies.push(e);
+    }
+    updateHud();
+    audio.blip(300, 0.3, 'square', 0.1, 200);
+  }
+
+  function updateEndless(dt) {
+    if (!endless.active || mode !== 'playing' || player.dead) return;
+    const alive = enemies.some((e) => !e.dead);
+    if (!alive) {
+      endless.breakT -= dt;
+      if (!endless.pending && endless.wave > 0) {
+        // wave cleared: corn shower + heart every third wave
+        endless.pending = true;
+        for (let i = 0; i < 3; i++) {
+          pickups.push({ type: 'corn', x: player.x - 60 + i * 60, y: player.y - 30, taken: false, bob: 0 });
+        }
+        if (endless.wave % 3 === 0) {
+          pickups.push({ type: 'heart', x: player.x + 120, y: player.y - 30, taken: false, bob: 0 });
+        }
+      }
+      if (endless.breakT <= 0) {
+        endless.pending = false;
+        endless.breakT = 3;
+        spawnWave();
+      }
+    }
+  }
+
+  function drawEndlessHud() {
+    if (!endless.active || mode !== 'playing') return;
+    ctx.save();
+    ctx.font = '800 30px system-ui';
+    ctx.textAlign = 'center';
+    const label = endless.wave === 0 ? 'GET READY…' : 'WAVE ' + endless.wave;
+    ctx.strokeStyle = 'rgba(15, 18, 35, 0.85)';
+    ctx.lineWidth = 6;
+    ctx.fillStyle = '#ffed4a';
+    ctx.strokeText(label, viewW / 2, 66);
+    ctx.fillText(label, viewW / 2, 66);
+    const alive = enemies.filter((e) => !e.dead).length;
+    if (endless.wave > 0) {
+      ctx.font = '600 20px system-ui';
+      ctx.fillStyle = '#ffe9a8';
+      ctx.fillText(alive > 0 ? alive + ' attackers left' : 'wave clear — breathe', viewW / 2, 94);
+    }
+    ctx.restore();
   }
 
   // floating warning when the player reaches the coop without finishing the mission
@@ -1846,6 +2035,7 @@
           save.weapons.push(key);
           save.equipped = key;
           persistSave();
+          if (window.__eggCloud) window.__eggCloud.track('purchase', levelIndex, { weapon: key, cost: w.cost });
           renderArmory();
         });
       }
@@ -1939,7 +2129,7 @@
     ui.touchControls.hidden = true;
     showLevelSelect();
   });
-  document.getElementById('retryButton').addEventListener('click', () => startLevel(levelIndex));
+  document.getElementById('retryButton').addEventListener('click', () => { endless.active ? startEndless() : startLevel(levelIndex); });
   document.getElementById('deadMenuButton').addEventListener('click', () => {
     clearOverlays();
     ui.hud.hidden = true;
@@ -1988,6 +2178,7 @@
       accumulator -= STEP;
       elapsed += STEP;
       comboT = Math.max(0, comboT - STEP);
+      updateEndless(STEP);
       updatePlayer(STEP);
       if (!player.dead) {
         for (const e of enemies) updateEnemy(e, STEP);
@@ -2014,6 +2205,7 @@
   // read-only debug/testing hook — lets automated tests observe state
   window.__egg = {
     start(i) { startLevel(i); },
+    startEndless() { startEndless(); },
     warp(x) { if (player) { player.x = x; player.y = 900; player.vy = 0; } },
     state() {
       return {

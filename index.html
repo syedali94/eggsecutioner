@@ -107,13 +107,21 @@
       <div class="panel dead-panel">
         <h2>Scrambled!</h2>
         <p id="deadStats"></p>
+        <div id="lbNameRow" style="display:none;margin:10px 0 4px;">
+          <input id="lbNameInput" maxlength="20" placeholder="Name for leaderboard" style="padding:10px 12px;border-radius:10px;border:none;font:600 15px system-ui;width:170px;text-align:center;" />
+          <button id="lbNameButton" class="primary-button" type="button" style="margin-left:6px;padding:10px 14px;">Submit</button>
+        </div>
+        <div id="leaderboardBox" style="display:none;margin-top:10px;text-align:left;font:500 13px/1.7 system-ui;color:#ffe9a8;max-height:150px;overflow-y:auto;"></div>
         <button id="retryButton" class="primary-button" type="button">Retry</button>
         <button id="deadMenuButton" class="secondary-button" type="button">Menu</button>
       </div>
     </section>
   </main>
 
-  <script src="./game.js?v=0.6.0"></script>
+  <meta name="game-version" content="0.7.0" />
+  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+  <script src="./cloud.js?v=0.7.0"></script>
+  <script src="./game.js?v=0.7.0"></script>
     <div id="versionBadge" style="position:fixed;bottom:6px;right:10px;font:600 12px system-ui;color:rgba(255,255,255,0.45);z-index:5;pointer-events:none;">v?</div>
   <script>
     if ('serviceWorker' in navigator) {
