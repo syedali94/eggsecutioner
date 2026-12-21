@@ -1,7 +1,7 @@
 'use strict';
 // Eggsecutioner — 2D action platformer. Canvas engine, no dependencies.
 (() => {
-  const GAME_VERSION = '0.2.1';
+  const GAME_VERSION = '0.2.2';
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
 
@@ -1350,6 +1350,10 @@
     setOverlay(armoryOverlay, true);
   });
   document.getElementById('armoryBackButton').addEventListener('click', () => {
+    clearOverlays();
+    showLevelSelect();
+  });
+  document.getElementById('armoryCloseX').addEventListener('click', () => {
     clearOverlays();
     showLevelSelect();
   });

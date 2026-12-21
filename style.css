@@ -203,9 +203,12 @@ button {
 .overlay.visible { display: grid; }
 
 .panel {
+  position: relative;
   width: min(430px, 94vw);
   max-height: 92%;
   overflow-y: auto;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
   padding: 26px 22px;
   border-radius: 26px;
   border: 3px solid var(--panel-border);
@@ -403,4 +406,34 @@ h2 { margin: 0 0 10px; }
 
 .weapon-row .w-action:disabled {
   opacity: 0.45;
+}
+
+.panel-close {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  border-radius: 50%;
+  border: 2px solid rgba(255,255,255,0.4);
+  background: rgba(255,255,255,0.12);
+  color: white;
+  font-size: 1.2rem;
+  font-weight: 900;
+  line-height: 1;
+  z-index: 5;
+}
+
+/* compact rows so the armory fits short landscape screens */
+@media (max-height: 500px) {
+  .panel { padding: 14px 14px; }
+  .panel h2 { font-size: 1.1rem; margin-bottom: 4px; }
+  .weapon-row { padding: 6px 10px; gap: 8px; }
+  .weapon-row .w-name { font-size: 0.8rem; }
+  .weapon-row .w-desc { font-size: 0.62rem; }
+  .weapon-row .w-action { min-height: 34px; padding: 4px 10px; font-size: 0.7rem; }
+  .weapon-list { gap: 6px; margin-bottom: 8px; }
+  .armory-corn { margin: 2px 0 6px; font-size: 0.85rem; }
+  .primary-button, .secondary-button { padding: 9px 14px; min-height: 42px; font-size: 0.9rem; }
 }
