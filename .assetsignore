@@ -1,0 +1,23 @@
+# never ship the repo itself or dev artifacts as game assets
+.git
+patch_*.py
+slice_sprites.py
+extract_props.py
+test_visual.js
+lvl2_test.js
+rec*.mp4
+rec*.png
+*.tmp
+boss-contact.png
+contact-sheet.png
+contact2.png
+crow-compare.png
+lvl2-test*.png
+rec-frame*.png
+rec-zoom.png
+rec2-*.png
+smoke*.png
+v33-zoom.png
+video-contact.png
+video-frame*.png
+grasscheck.png

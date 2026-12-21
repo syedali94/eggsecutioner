@@ -30,6 +30,9 @@
     'rat-r0c0', 'rat-r0c1', 'rat-r0c2', 'rat-r1c0', 'rat-r1c1', 'rat-r1c2',
     'fox-r0c0', 'fox-r0c1', 'fox-r0c2', 'fox-r1c0', 'fox-r1c1', 'fox-r1c2',
     'crow-r0c0', 'crow-r0c1', 'crow-r1c0', 'crow-r1c1', 'crow-r1c2',
+    'ratx-r0c0', 'ratx-r0c1', 'ratx-r0c2', 'ratx-r1c0', 'ratx-r1c1', 'ratx-r1c2',
+    'foxx-r0c0', 'foxx-r0c1', 'foxx-r0c2', 'foxx-r1c0', 'foxx-r1c1', 'foxx-r1c2',
+    'crowx-r0c0', 'crowx-r0c1', 'crowx-r1c0', 'crowx-r1c1', 'crowx-r1c2',
     'env0', 'env1', 'env2', 'env3', 'env4', 'env5', 'env6', 'env7', 'env8', 'env9', 'grass-strip',
     'prop0', 'prop2', 'prop3', 'prop4', 'prop5', 'prop6',
     'boss1', 'boss2', 'boss0', 'boss3', 'boss4'
@@ -280,8 +283,8 @@
       spawn: { x: 80, y: 400 },
       killTarget: 10,
       platforms: [
-        { x: 0, y: 620, w: 900, h: 100 },      // ground segments with small gaps
-        { x: 990, y: 620, w: 860, h: 100 },
+        { x: 0, y: 620, w: 1200, h: 100 },     // pit-free opening third — learn crows first
+        { x: 1290, y: 620, w: 560, h: 100 },
         { x: 1940, y: 620, w: 900, h: 100 },
         { x: 2930, y: 620, w: 870, h: 100 },
         { x: 420, y: 470, w: 200, h: 24 },
@@ -303,7 +306,7 @@
         { type: 'crow', x: 1900, y: 220, patrol: [1750, 2100] },
         { type: 'rat', x: 2150, y: 320, patrol: [2110, 2270] },
         { type: 'fox', x: 2450, y: 420, patrol: [2410, 2590] },
-        { type: 'crow', x: 2750, y: 180, patrol: [2600, 2900] },
+        { type: 'crowx', x: 2750, y: 180, patrol: [2600, 2900] },
         { type: 'rat', x: 3120, y: 410, patrol: [3060, 3250] },
         { type: 'fox', x: 3400, y: 290, patrol: [3360, 3510] }
       ],
@@ -352,10 +355,10 @@
         { type: 'fox', x: 1420, y: 400, patrol: [1360, 1560] },
         { type: 'rat', x: 1760, y: 320, patrol: [1710, 1880] },
         { type: 'fox', x: 2120, y: 410, patrol: [2060, 2240] },
-        { type: 'rat', x: 2680, y: 410, patrol: [2620, 2820] },
-        { type: 'crow', x: 2980, y: 180, patrol: [2830, 3180] },
+        { type: 'ratx', x: 2680, y: 410, patrol: [2620, 2820] },
+        { type: 'crowx', x: 2980, y: 180, patrol: [2830, 3180] },
         { type: 'fox', x: 3020, y: 310, patrol: [2960, 3130] },
-        { type: 'fox', x: 3350, y: 410, patrol: [3290, 3470] },
+        { type: 'foxx', x: 3350, y: 410, patrol: [3290, 3470] },
         { type: 'boss', x: 3950, y: 390, patrol: [3620, 4230] }
       ],
       pickups: [
@@ -456,6 +459,21 @@
     };
     if (def.type === 'rat') {
       return Object.assign(base, { w: 80, h: 60, hp: Math.ceil(2 * scaling.hpMul), speed: 140, chargeSpeed: 640, damage: Math.round(12 * scaling.dmgMul), recoil: 0, rstate: 'patrol', rtimer: 0 });
+    }
+    if (def.type === 'ratx') {
+      // armored rat: double hp, immune to stomps, slower but relentless burst
+      return Object.assign(base, { w: 84, h: 62, hp: Math.ceil(4 * scaling.hpMul), speed: 130, chargeSpeed: 500, damage: Math.round(14 * scaling.dmgMul), recoil: 0, rstate: 'patrol', rtimer: 0, armored: true });
+    }
+    if (def.type === 'crowx') {
+      // kamikaze crow: 1 hp, fast steep dive, explodes on contact
+      return Object.assign(base, {
+        w: 84, h: 68, hp: 1, speed: 190, damage: Math.round(22 * scaling.dmgMul),
+        homeY: def.y, state: 'patrol', diveVX: 0, diveVY: 0, bobT: Math.random() * 6, kamikaze: true
+      });
+    }
+    if (def.type === 'foxx') {
+      // shield fox: frontal shots clang off the riot shield — flank or stomp it
+      return Object.assign(base, { w: 96, h: 112, hp: Math.ceil(4 * scaling.hpMul), speed: 80, damage: Math.round(10 * scaling.dmgMul), bulletDamage: Math.round(16 * scaling.dmgMul), recoil: 0, shielded: true });
     }
     if (def.type === 'crow') {
       return Object.assign(base, {
@@ -746,19 +764,30 @@
       } else {
         e.vx = 0;
       }
-    } else if (e.type === 'crow') {
+    } else if (e.type === 'crow' || e.type === 'crowx') {
       e.bobT += dt;
       if (e.state === 'patrol') {
         e.vx = e.dir * e.speed;
         if (e.x < e.patrol[0]) e.dir = 1;
         if (e.x + e.w > e.patrol[1]) e.dir = -1;
         e.y = e.homeY + Math.sin(e.bobT * 2.2) * 10;
-        // spot the player: dive if roughly below/ahead and not too far
-        if (!player.dead && Math.abs(dx) < 680 && player.y > e.y + 120) {
+        // spot the player: telegraph first, then dive — and never start a dive
+        // on a player who is airborne (mid-pit jumps are punishing enough)
+        if (!player.dead && Math.abs(dx) < 680 && player.y > e.y + 120 && player.grounded) {
+          e.state = 'squawk';
+          e.stateT = e.kamikaze ? 0.35 : 0.6;
+          audio.blip(950, 0.12, 'square', 0.07, 250);
+        }
+      } else if (e.state === 'squawk') {
+        // hover in place, flashing a warning glint, then commit to the dive
+        e.stateT -= dt;
+        e.vx = 0;
+        if (e.stateT <= 0) {
           e.state = 'dive';
           const dist = Math.max(60, Math.abs(dx));
-          e.diveVX = (dx / dist) * 460;
-          e.diveVY = 600;
+          const diveSpeed = e.kamikaze ? 620 : 460;
+          e.diveVX = (dx / dist) * diveSpeed;
+          e.diveVY = e.kamikaze ? 720 : 600;
           audio.blip(700, 0.15, 'square', 0.05, 300);
         }
       } else if (e.state === 'dive') {
@@ -781,7 +810,15 @@
       if (!player.dead && overlaps(player, e)) {
         const playerFeet = player.y + player.h;
         const stomping = player.vy > 240 && playerFeet - e.y < e.h * 0.55;
-        if (stomping) {
+        if (e.kamikaze && !stomping) {
+          // dynamite strapped crow detonates on contact — heavy damage, dies in the blast
+          damagePlayer(e.damage, e.x + e.w / 2);
+          shake(10, 0.3);
+          spawnParticles(e.x + e.w / 2, e.y + e.h / 2, '#ff9a3d', 18, 260);
+          spawnParticles(e.x + e.w / 2, e.y + e.h / 2, '#ff4a2a', 10, 180);
+          audio.blip(150, 0.3, 'sawtooth', 0.14, -120);
+          hitEnemy(e, { damage: 999, x: e.x, y: e.y });
+        } else if (stomping) {
           hitEnemy(e, { damage: 2, x: player.x, y: playerFeet });
           player.vy = -880;
           player.jumps = 1;
@@ -800,7 +837,7 @@
       // what stops enemies sticking to you and draining you by default
       e.recoil -= dt;
       e.vx = -Math.sign(dx || 1) * 260;
-    } else if (e.type === 'rat') {
+    } else if (e.type === 'rat' || e.type === 'ratx') {
       // burst-charge cycle: wind-up telegraph -> fast burst (outruns the player)
       // -> tired recovery window. Dangerous in bursts, escapable overall.
       const playerNear = Math.abs(dx) < 600 && enemyOnSameBand(e) && !player.dead;
@@ -834,7 +871,7 @@
         e.vx = Math.sign(dx) * e.speed * 0.5;
         if (e.rtimer <= 0) { e.rstate = 'windup'; e.rtimer = 0.45; }
       }
-    } else if (e.type === 'fox') {
+    } else if (e.type === 'fox' || e.type === 'foxx') {
       // fox soldier: slow patrol, stops to shoot
       const inRange = Math.abs(dx) < 900 && enemyOnSameBand(e) && !player.dead;
       if (inRange) {
@@ -875,7 +912,13 @@
     if (!player.dead && overlaps(player, e)) {
       const playerFeet = player.y + player.h;
       const stomping = e.type !== 'boss' && player.vy > 240 && playerFeet - e.y < e.h * 0.55;
-      if (stomping) {
+      if (stomping && e.armored) {
+        // clang! armor shrugs off stomps — bounce away without damage
+        player.vy = -880;
+        player.jumps = 1;
+        audio.blip(1200, 0.08, 'square', 0.08, 0);
+        spawnParticles(eCX, e.y, '#c8c8d4', 6, 130);
+      } else if (stomping) {
         hitEnemy(e, { damage: 2, x: player.x, y: playerFeet });
         player.vy = -880; // bounce
         player.jumps = 1; // stomp restores the double jump
@@ -930,6 +973,13 @@
       if (!hitSomething) {
         for (const e of enemies) {
           if (e.dead || !overlaps(b, e)) continue;
+          // riot shield: shots hitting the fox's front clang off uselessly
+          if (e.shielded && Math.sign(b.vx) === -e.dir) {
+            spawnParticles(b.x, b.y, '#a8c8e8', 7, 150);
+            audio.blip(1300, 0.06, 'square', 0.06, 0);
+            hitSomething = true;
+            break;
+          }
           if (b.pierce) {
             if (!b.hitSet) b.hitSet = new Set();
             if (b.hitSet.has(e)) continue;
@@ -1209,15 +1259,16 @@
     const cx = e.x - camX + e.w / 2 + shakeX;
     const bottomY = e.y - camY + e.h;
     const H = e.h * 1.55;
+    const P = e.type === 'ratx' ? 'ratx' : 'rat';
     let frame;
     const nearPlayer = Math.abs((player.x + player.w / 2) - (e.x + e.w / 2)) < 130;
-    if (e.dead) frame = 'rat-r1c2';
-    else if (nearPlayer && Math.abs(e.vx) > e.speed + 20) frame = 'rat-r0c2'; // lunge only at arm's reach
+    if (e.dead) frame = P + '-r1c2';
+    else if (nearPlayer && Math.abs(e.vx) > e.speed + 20) frame = P + '-r0c2'; // lunge only at arm's reach
     else if (Math.abs(e.vx) > 5) {
       // scurry — alternation rate scales with actual speed so legs match ground speed
       const rate = Math.abs(e.vx) > e.speed + 20 ? 1.4 : 0.7;
-      frame = Math.floor(e.walkCycle * rate) % 2 === 0 ? 'rat-r1c0' : 'rat-r1c1';
-    } else frame = 'rat-r0c0';
+      frame = Math.floor(e.walkCycle * rate) % 2 === 0 ? P + '-r1c0' : P + '-r1c1';
+    } else frame = P + '-r0c0';
     ctx.save();
     if (e.flash > 0 && !e.dead) ctx.filter = 'brightness(2.2) saturate(0.4)';
     const faceDir = e.dead ? 1 : (Math.abs(e.vx) > 5 ? Math.sign(e.vx) : e.dir);
@@ -1267,12 +1318,13 @@
     const cx = e.x - camX + e.w / 2;
     const bottomY = e.y - camY + e.h;
     const H = e.h * 1.12;
+    const P = e.type === 'foxx' ? 'foxx' : 'fox';
     let frame;
-    if (e.dead) frame = 'fox-r1c2';
-    else if (e.flash > 0) frame = 'fox-r1c1'; // flinch
-    else if (e.telegraph > 0 || e.fireCooldown < 0.5) frame = 'fox-r1c0'; // aiming/shooting
-    else if (Math.abs(e.vx) > 5) frame = Math.floor(e.walkCycle * 0.9) % 2 === 0 ? 'fox-r0c0' : 'fox-r0c2';
-    else frame = 'fox-r0c1';
+    if (e.dead) frame = P + '-r1c2';
+    else if (e.flash > 0) frame = P + '-r1c1'; // flinch
+    else if (e.telegraph > 0 || e.fireCooldown < 0.5) frame = P + '-r1c0'; // aiming/shooting
+    else if (Math.abs(e.vx) > 5) frame = Math.floor(e.walkCycle * 0.9) % 2 === 0 ? P + '-r0c0' : P + '-r0c2';
+    else frame = P + '-r0c1';
     ctx.save();
     if (e.flash > 0 && !e.dead) ctx.filter = 'brightness(1.7)';
     const faceDir = e.dead ? 1 : e.dir;
@@ -1287,14 +1339,26 @@
   }
 
   function drawCrow(e) {
+    // squawk telegraph: red warning glint overhead before the dive
+    if (!e.dead && e.state === 'squawk') {
+      const gx = e.x - camX + e.w / 2;
+      const gy = e.y - camY - 26;
+      ctx.save();
+      ctx.font = '700 34px system-ui';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ff4444';
+      ctx.fillText('!', gx, gy);
+      ctx.restore();
+    }
     const cx = e.x - camX + e.w / 2;
     const bottomY = e.y - camY + e.h;
     const H = e.h * 1.5;
     const faceDir = e.state === 'dive' ? Math.sign(e.diveVX) || 1 : e.dir;
+    const P = e.type === 'crowx' ? 'crowx' : 'crow';
     let frame;
-    if (e.dead) frame = 'crow-r1c2';
-    else if (e.state === 'dive') frame = 'crow-r1c1';
-    else frame = Math.floor(e.bobT * 5) % 2 === 0 ? 'crow-r0c0' : 'crow-r0c1';
+    if (e.dead) frame = P + '-r1c2';
+    else if (e.state === 'dive') frame = P + '-r1c1';
+    else frame = Math.floor(e.bobT * 5) % 2 === 0 ? P + '-r0c0' : P + '-r0c1';
     ctx.save();
     if (e.flash > 0 && !e.dead) ctx.filter = 'brightness(2.2) saturate(0.4)';
     drawSprite(SPRITES[frame], cx, bottomY, H, faceDir < 0);
@@ -1440,8 +1504,8 @@
       drawPlatforms();
       drawPickups();
       for (const e of enemies) {
-        if (e.type === 'rat') drawRat(e);
-        else if (e.type === 'crow') drawCrow(e);
+        if (e.type === 'rat' || e.type === 'ratx') drawRat(e);
+        else if (e.type === 'crow' || e.type === 'crowx') drawCrow(e);
         else if (e.type === 'boss') drawBoss(e);
         else drawFox(e);
       }
@@ -1808,6 +1872,9 @@
     updateHud();
     render();
   }
+
+  const vb = document.getElementById('versionBadge');
+  if (vb) vb.textContent = 'v' + GAME_VERSION;
 
   // read-only debug/testing hook — lets automated tests observe state
   window.__egg = {

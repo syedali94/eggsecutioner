@@ -66,6 +66,9 @@ button {
   display: flex;
   align-items: center;
   gap: 14px;
+  background: rgba(15, 20, 40, 0.72);
+  border-radius: 999px;
+  padding: 8px 20px 8px 10px;
 }
 
 .weapon-badge {
@@ -516,4 +519,15 @@ h2 { margin: 0 0 10px; }
 @keyframes rotateHintFade {
   0%, 78% { opacity: 1; }
   100% { opacity: 0; visibility: hidden; }
+}
+
+/* cutscene film treatment: hides compression blur, adds cinema feel */
+#cutsceneOverlay::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.55) 100%),
+    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.08) 0 1px, transparent 1px 3px);
 }
