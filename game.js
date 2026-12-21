@@ -1,7 +1,7 @@
 'use strict';
 // Eggsecutioner — 2D action platformer. Canvas engine, no dependencies.
 (() => {
-  const GAME_VERSION = '0.3.1';
+  const GAME_VERSION = '0.3.2';
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
 
@@ -56,6 +56,18 @@
       }));
     }
     Promise.all(jobs).then(() => { assetsReady = true; });
+  }
+
+  // draw a sprite centered at (cx, cy)
+  function drawSpriteCentered(img, cx, cy, h, flip, alpha) {
+    if (!img) return;
+    const w = h * (img.width / img.height);
+    ctx.save();
+    ctx.translate(cx, cy);
+    if (flip) ctx.scale(-1, 1);
+    if (alpha !== undefined) ctx.globalAlpha = alpha;
+    ctx.drawImage(img, -w / 2, -h / 2, w, h);
+    ctx.restore();
   }
 
   // draw a sprite anchored bottom-center at world coords, scaled to height h
@@ -390,6 +402,16 @@
     bullets = [];
     enemyBullets = [];
     pickups = level.pickups.map((p) => Object.assign({ taken: false, bob: Math.random() * 6 }, p));
+    // lift any pickup that ended up inside solid geometry (e.g. hay bales)
+    // so it floats just above the obstacle instead of being unreachable
+    for (const pk of pickups) {
+      for (const pl of level.platforms) {
+        if (pl.h >= 120) continue;
+        const insideX = pk.x + 22 > pl.x && pk.x + 22 < pl.x + pl.w;
+        const insideY = pk.y + 22 > pl.y && pk.y + 22 < pl.y + pl.h + 30;
+        if (insideX && insideY) pk.y = pl.y - 58;
+      }
+    }
     particles = [];
     kills = 0;
     runCorn = 0;
@@ -533,7 +555,7 @@
 
   // ---------- enemy update ----------
   function enemyOnSameBand(e) {
-    return Math.abs((e.y + e.h) - (player.y + player.h)) < 260;
+    return Math.abs((e.y + e.h) - (player.y + player.h)) < 140;
   }
 
   function updateEnemy(e, dt) {
@@ -612,6 +634,12 @@
       const playerNear = Math.abs(dx) < 600 && enemyOnSameBand(e) && !player.dead;
       if (playerNear) {
         e.vx = Math.sign(dx) * e.chargeSpeed;
+        // hop over hay bales / low walls blocking the charge
+        e.blockedT = Math.abs(e.vx) > 50 && Math.abs(e.x - (e.lastX || e.x)) < 0.5 ? (e.blockedT || 0) + dt : 0;
+        if (e.blockedT > 0.25 && e.grounded) {
+          e.vy = -1150;
+          e.blockedT = 0;
+        }
       } else {
         e.vx = e.dir * e.speed;
         if (e.x < e.patrol[0]) { e.dir = 1; }
@@ -649,6 +677,7 @@
 
     e.vy += GRAVITY * dt;
     e.vy = Math.min(e.vy, 1100);
+    e.lastX = e.x;
     moveWithCollisions(e, dt);
     if (e.y > 1600) { e.dead = true; kills++; }
 
@@ -807,12 +836,23 @@
   function drawBackground() {
     const bg = BGS[levelIndex];
     if (bg) {
-      // cover-fit the background to the logical height, parallax at 0.25
+      // cover-fit the background to the logical height, parallax at 0.25.
+      // alternate tiles are mirror-flipped so edges join seamlessly
       const scaleBg = LOGICAL_H / bg.height;
       const bw = bg.width * scaleBg;
       const off = -((camX * 0.25) % bw);
+      let tileIdx = Math.floor((camX * 0.25) / bw) - 1;
       for (let x = off - bw; x < viewW + bw; x += bw) {
-        ctx.drawImage(bg, x, -camY * 0.25, bw, LOGICAL_H + camY * 0.25 + 200);
+        if (tileIdx % 2 !== 0) {
+          ctx.save();
+          ctx.translate(x + bw / 2, 0);
+          ctx.scale(-1, 1);
+          ctx.drawImage(bg, -bw / 2, -camY * 0.25, bw, LOGICAL_H + camY * 0.25 + 200);
+          ctx.restore();
+        } else {
+          ctx.drawImage(bg, x, -camY * 0.25, bw, LOGICAL_H + camY * 0.25 + 200);
+        }
+        tileIdx++;
       }
       return;
     }
@@ -930,10 +970,11 @@
       frame = run[Math.floor(player.walkCycle * 0.9) % run.length];
     } else frame = 'chicken-r0c0';
     drawSprite(SPRITES[frame], cx, bottomY, H, player.facing < 0);
-    // muzzle flash at the gun tip right after firing
+    // muzzle flash centered on the gun tip right after firing
     if (player.muzzle > 0 && SPRITES.prop4 && !player.dead) {
-      const fx = cx + player.facing * player.w * 0.85;
-      drawSprite(SPRITES.prop4, fx, bottomY - H * 0.52, 54, player.facing < 0, Math.min(1, player.muzzle / 0.04));
+      const fx = cx + player.facing * H * 0.62;
+      const fy = bottomY - H * 0.5;
+      drawSpriteCentered(SPRITES.prop4, fx, fy, 58, player.facing < 0, Math.min(1, player.muzzle / 0.04));
     }
   }
 
@@ -971,10 +1012,11 @@
     if (e.flash > 0 && !e.dead) ctx.filter = 'brightness(1.7)';
     const faceDir = e.dead ? 1 : e.dir;
     drawSprite(SPRITES[frame], cx, bottomY, H, faceDir < 0);
-    // telegraph glint at the muzzle while winding up a shot
+    // telegraph glint at the rifle muzzle while winding up a shot
     if (!e.dead && e.telegraph > 0 && SPRITES.prop4) {
-      const fx = cx + e.dir * e.w * 0.75;
-      drawSprite(SPRITES.prop4, fx, bottomY - H * 0.5, 30 + (0.45 - e.telegraph) * 60, e.dir < 0, 0.8);
+      const fx = cx + e.dir * H * 0.6;
+      const fy = bottomY - H * 0.44;
+      drawSpriteCentered(SPRITES.prop4, fx, fy, 26 + (0.45 - e.telegraph) * 60, e.dir < 0, 0.8);
     }
     ctx.restore();
   }
@@ -987,7 +1029,7 @@
     let frame;
     if (e.dead) frame = 'crow-r1c2';
     else if (e.state === 'dive') frame = 'crow-r1c1';
-    else frame = Math.floor(e.bobT * 4.5) % 2 === 0 ? 'crow-r0c0' : 'crow-r1c0';
+    else frame = Math.floor(e.bobT * 5) % 2 === 0 ? 'crow-r0c0' : 'crow-r0c1';
     ctx.save();
     if (e.flash > 0 && !e.dead) ctx.filter = 'brightness(2.2) saturate(0.4)';
     drawSprite(SPRITES[frame], cx, bottomY, H, faceDir < 0);
@@ -1330,8 +1372,54 @@
     showLevelSelect();
   });
 
+  // ---------- intro cutscene ----------
+  const cutsceneOverlay = document.getElementById('cutsceneOverlay');
+  const introVideo = document.getElementById('introVideo');
+  let cutsceneAfter = null;
+
+  function playCutscene(after) {
+    cutsceneAfter = after;
+    clearOverlays();
+    setOverlay(cutsceneOverlay, true);
+    introVideo.currentTime = 0;
+    const p = introVideo.play();
+    if (p && p.catch) p.catch(() => endCutscene()); // if playback is blocked, don't trap the player
+  }
+
+  function endCutscene() {
+    introVideo.pause();
+    setOverlay(cutsceneOverlay, false);
+    const next = cutsceneAfter;
+    cutsceneAfter = null;
+    if (next === 'title') {
+      mode = 'title';
+      setOverlay(ui.titleOverlay, true);
+    } else {
+      showLevelSelect();
+    }
+  }
+
+  introVideo.addEventListener('ended', endCutscene);
+  document.getElementById('skipCutscene').addEventListener('click', endCutscene);
+  cutsceneOverlay.addEventListener('click', (e) => {
+    if (e.target === cutsceneOverlay || e.target === introVideo) endCutscene();
+  });
+  window.addEventListener('keydown', (e) => {
+    if (cutsceneOverlay.classList.contains('visible') && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape')) endCutscene();
+  });
+
   // ---------- UI wiring ----------
-  document.getElementById('playButton').addEventListener('click', () => { audio.ensure(); showLevelSelect(); });
+  let introSeen = false;
+  document.getElementById('playButton').addEventListener('click', () => {
+    audio.ensure();
+    if (!introSeen) {
+      introSeen = true;
+      playCutscene('select');
+    } else {
+      showLevelSelect();
+    }
+  });
+  document.getElementById('introButton').addEventListener('click', () => { audio.ensure(); playCutscene('title'); });
   document.getElementById('levelBackButton').addEventListener('click', () => {
     mode = 'title';
     clearOverlays();
