@@ -893,9 +893,12 @@
     } else if (e.type === 'crow' || e.type === 'crowx') {
       e.bobT += dt;
       if (e.state === 'patrol') {
+        if (endless.active && !player.dead) e.dir = dx > 0 ? 1 : -1;
         e.vx = e.dir * e.speed;
-        if (e.x < e.patrol[0]) e.dir = 1;
-        if (e.x + e.w > e.patrol[1]) e.dir = -1;
+        if (!endless.active) {
+          if (e.x < e.patrol[0]) e.dir = 1;
+          if (e.x + e.w > e.patrol[1]) e.dir = -1;
+        }
         e.y = e.homeY + Math.sin(e.bobT * 2.2) * 10;
         // spot the player: telegraph first, then dive — and never start a dive
         // on a player who is airborne (mid-pit jumps are punishing enough)
@@ -944,6 +947,12 @@
       }
       // crows fly: no gravity — move manually and skip the platform physics
       e.x += e.vx * dt;
+      // never let walkers leave the world — charging off the level edge used to
+      // drop enemies out of the ground and stall endless waves
+      if (e.type !== 'crow' && e.type !== 'crowx' && level) {
+        if (e.x < 0) { e.x = 0; if (e.vx < 0) e.vx = 0; if (e.dir < 0) e.dir = 1; }
+        if (e.x + e.w > level.width) { e.x = level.width - e.w; if (e.vx > 0) e.vx = 0; if (e.dir > 0) e.dir = -1; }
+      }
       if (!player.dead && overlaps(player, e)) {
         const playerFeet = player.y + player.h;
         const stomping = player.vy > 240 && playerFeet - e.y < e.h * 0.55;
@@ -980,9 +989,14 @@
       const playerNear = Math.abs(dx) < 600 && enemyOnSameBand(e) && !player.dead;
       if (!playerNear) {
         e.rstate = 'patrol';
+        // in endless defense the syndicate converges on the coop: walk toward
+        // the player across the whole map instead of pacing the spawn zone
+        if (endless.active && !player.dead) e.dir = dx > 0 ? 1 : -1;
         e.vx = e.dir * e.speed;
-        if (e.x < e.patrol[0]) { e.dir = 1; }
-        if (e.x + e.w > e.patrol[1]) { e.dir = -1; }
+        if (!endless.active) {
+          if (e.x < e.patrol[0]) { e.dir = 1; }
+          if (e.x + e.w > e.patrol[1]) { e.dir = -1; }
+        }
       } else if (e.rstate === 'patrol') {
         e.rstate = 'windup';
         e.rtimer = 0.45;
@@ -1020,9 +1034,12 @@
           e.fireCooldown = 2.1 + Math.random() * 0.5;
         }
       } else {
+        if (endless.active && !player.dead) e.dir = dx > 0 ? 1 : -1;
         e.vx = e.dir * e.speed;
-        if (e.x < e.patrol[0]) e.dir = 1;
-        if (e.x + e.w > e.patrol[1]) e.dir = -1;
+        if (!endless.active) {
+          if (e.x < e.patrol[0]) e.dir = 1;
+          if (e.x + e.w > e.patrol[1]) e.dir = -1;
+        }
       }
       if (e.telegraph > 0) {
         e.telegraph -= dt;
@@ -1038,6 +1055,15 @@
       }
     }
 
+    // walkers hop clutter whenever they are actually blocked — charge logic has
+    // its own copy, this covers homing/patrol movement for rats and foxes
+    if ((e.type === 'rat' || e.type === 'ratx' || e.type === 'fox' || e.type === 'foxx') && e.rstate !== 'charge') {
+      e.blockedT = Math.abs(e.vx) > 50 && Math.abs(e.x - (e.lastX || e.x)) < 0.5 ? (e.blockedT || 0) + dt : 0;
+      if (e.blockedT > 0.3 && e.grounded) {
+        e.vy = -1150;
+        e.blockedT = 0;
+      }
+    }
     e.vy += GRAVITY * dt;
     e.vy = Math.min(e.vy, 1100);
     e.lastX = e.x;
@@ -1893,8 +1919,11 @@
     const W = level.width;
     for (let i = 0; i < comp.length; i++) {
       const type = comp[i];
+      // pincer assault around the player: close enough that waves are pressure,
+      // not 45-second hikes — alternating sides keeps the defense two-sided
       const fromLeft = i % 2 === 0;
-      const x = fromLeft ? 80 + Math.random() * 120 : W - 320 - Math.random() * 120;
+      const px = player ? player.x : W / 2;
+      const x = Math.max(60, Math.min(W - 100, fromLeft ? px - 900 - Math.random() * 400 : px + 900 + Math.random() * 400));
       const isAir = type === 'crow' || type === 'crowx';
       const e = makeEnemy({
         type, x, y: isAir ? 500 : 900,
@@ -2209,12 +2238,14 @@
     warp(x) { if (player) { player.x = x; player.y = 900; player.vy = 0; } },
     heal() { if (player) player.hp = 100; },
     pressFire() { input.shootEdgeT = 0.25; input.shoot = true; setTimeout(() => { input.shoot = false; }, 60); },
+    setMove(dir) { input.left = dir < 0; input.right = dir > 0; },
     hurt(dmg) { if (player) damagePlayer(dmg || 999); },
     state() {
       return {
         mode, levelIndex, kills, killTarget: level ? level.killTarget : 0,
         endlessWave: endless.wave, endlessActive: endless.active,
-        player: player ? { x: player.x, y: player.y, hp: player.hp, grounded: player.grounded, dead: player.dead, vx: player.vx } : null,
+        player: player ? { x: player.x, y: player.y, hp: player.hp, grounded: player.grounded, dead: player.dead, vx: player.vx, facing: player.facing, fireCooldown: player.fireCooldown } : null,
+        bullets: bullets.map((b) => ({ x: Math.round(b.x), y: Math.round(b.y), vx: b.vx, vy: Math.round(b.vy) })),
         enemies: enemies.map((e) => ({ x: e.x, y: e.y, w: e.w, h: e.h, type: e.type, dead: e.dead })),
         platforms: level ? level.platforms.map((p) => ({ x: p.x, y: p.y, w: p.w, h: p.h })) : [],
         endX: level ? level.endX : 0
