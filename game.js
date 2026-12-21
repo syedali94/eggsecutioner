@@ -1,7 +1,7 @@
 'use strict';
 // Eggsecutioner — 2D action platformer. Canvas engine, no dependencies.
 (() => {
-  const GAME_VERSION = '0.2.2';
+  const GAME_VERSION = '0.2.3';
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
 
@@ -291,7 +291,7 @@
       flash: 0, telegraph: 0, fireCooldown: 1 + Math.random(), walkCycle: Math.random() * 6
     };
     if (def.type === 'rat') {
-      return Object.assign(base, { w: 80, h: 60, hp: 2, speed: 140, chargeSpeed: 600, damage: 12 });
+      return Object.assign(base, { w: 80, h: 60, hp: 2, speed: 140, chargeSpeed: 380, damage: 12, recoil: 0 });
     }
     if (def.type === 'crow') {
       return Object.assign(base, {
@@ -299,7 +299,7 @@
         homeY: def.y, state: 'patrol', diveVX: 0, diveVY: 0, bobT: Math.random() * 6
       });
     }
-    return Object.assign(base, { w: 92, h: 112, hp: 4, speed: 90, damage: 10, bulletDamage: 16 });
+    return Object.assign(base, { w: 92, h: 112, hp: 4, speed: 90, damage: 10, bulletDamage: 16, recoil: 0 });
   }
 
   function loadLevel(index) {
@@ -495,15 +495,33 @@
       // crows fly: no gravity — move manually and skip the platform physics
       e.x += e.vx * dt;
       if (!player.dead && overlaps(player, e)) {
-        damagePlayer(e.damage, e.x + e.w / 2);
+        const playerFeet = player.y + player.h;
+        const stomping = player.vy > 240 && playerFeet - e.y < e.h * 0.55;
+        if (stomping) {
+          hitEnemy(e, { damage: 2, x: player.x, y: playerFeet });
+          player.vy = -880;
+          player.jumps = 1;
+          audio.blip(500, 0.1, 'square', 0.09, 200);
+        } else {
+          damagePlayer(e.damage, e.x + e.w / 2);
+          // crows retreat upward after a hit instead of sticking
+          e.state = 'return';
+        }
       }
       return;
     }
 
-    if (e.type === 'rat') {
+    if (e.recoil > 0) {
+      // knocked away from the player briefly after landing a hit — this is
+      // what stops enemies sticking to you and draining you by default
+      e.recoil -= dt;
+      e.vx = -Math.sign(dx || 1) * 260;
+    } else if (e.type === 'rat') {
       const playerNear = Math.abs(dx) < 600 && enemyOnSameBand(e) && !player.dead;
       if (playerNear) {
         e.vx = Math.sign(dx) * e.chargeSpeed;
+        // rats stop at arm's length instead of overlapping into you
+        if (Math.abs(dx) < 70) e.vx = 0;
       } else {
         e.vx = e.dir * e.speed;
         if (e.x < e.patrol[0]) { e.dir = 1; }
@@ -544,9 +562,21 @@
     moveWithCollisions(e, dt);
     if (e.y > 1600) { e.dead = true; kills++; }
 
-    // contact damage
+    // contact: stomp if the player is falling onto the enemy's top half,
+    // otherwise the player takes the hit
     if (!player.dead && overlaps(player, e)) {
-      damagePlayer(e.damage, eCX);
+      const playerFeet = player.y + player.h;
+      const stomping = player.vy > 240 && playerFeet - e.y < e.h * 0.55;
+      if (stomping) {
+        hitEnemy(e, { damage: 2, x: player.x, y: playerFeet });
+        player.vy = -880; // bounce
+        player.jumps = 1; // stomp restores the double jump
+        audio.blip(500, 0.1, 'square', 0.09, 200);
+        spawnParticles(eCX, e.y, '#ffffff', 8, 140);
+      } else {
+        damagePlayer(e.damage, eCX);
+        if (!e.dead) e.recoil = 0.7; // the enemy backs off after a successful hit
+      }
     }
   }
 
