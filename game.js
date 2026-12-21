@@ -1,7 +1,7 @@
 'use strict';
 // Eggsecutioner — 2D action platformer. Canvas engine, no dependencies.
 (() => {
-  const GAME_VERSION = '0.2.3';
+  const GAME_VERSION = '0.2.4';
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
 
@@ -291,7 +291,7 @@
       flash: 0, telegraph: 0, fireCooldown: 1 + Math.random(), walkCycle: Math.random() * 6
     };
     if (def.type === 'rat') {
-      return Object.assign(base, { w: 80, h: 60, hp: 2, speed: 140, chargeSpeed: 380, damage: 12, recoil: 0 });
+      return Object.assign(base, { w: 80, h: 60, hp: 2, speed: 140, chargeSpeed: 460, damage: 12, recoil: 0 });
     }
     if (def.type === 'crow') {
       return Object.assign(base, {
@@ -520,8 +520,6 @@
       const playerNear = Math.abs(dx) < 600 && enemyOnSameBand(e) && !player.dead;
       if (playerNear) {
         e.vx = Math.sign(dx) * e.chargeSpeed;
-        // rats stop at arm's length instead of overlapping into you
-        if (Math.abs(dx) < 70) e.vx = 0;
       } else {
         e.vx = e.dir * e.speed;
         if (e.x < e.patrol[0]) { e.dir = 1; }
