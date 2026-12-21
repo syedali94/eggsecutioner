@@ -1,7 +1,7 @@
 'use strict';
 // Eggsecutioner — 2D action platformer. Canvas engine, no dependencies.
 (() => {
-  const GAME_VERSION = '0.3.4';
+  const GAME_VERSION = '0.4.0';
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
 
@@ -91,8 +91,9 @@
       }
       if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
     },
+    muted: localStorage.getItem('eggsecutioner-muted') === '1',
     blip(freq, dur, type = 'square', vol = 0.12, slide = 0) {
-      if (!this.ctx) return;
+      if (!this.ctx || this.muted) return;
       const t = this.ctx.currentTime;
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
@@ -150,12 +151,18 @@
 
   function bindTouchButton(id, onDown, onUp) {
     const el = document.getElementById(id);
-    const down = (e) => { e.preventDefault(); audio.ensure(); el.classList.add('held'); onDown(); };
+    const down = (e) => {
+      e.preventDefault();
+      audio.ensure();
+      // capture the pointer so sliding a thumb off the button keeps the press alive
+      try { el.setPointerCapture(e.pointerId); } catch (err) { /* older browsers */ }
+      el.classList.add('held');
+      onDown();
+    };
     const up = (e) => { e.preventDefault(); el.classList.remove('held'); onUp(); };
     el.addEventListener('pointerdown', down);
     el.addEventListener('pointerup', up);
     el.addEventListener('pointercancel', up);
-    el.addEventListener('pointerleave', up);
     el.addEventListener('contextmenu', (e) => e.preventDefault());
   }
   bindTouchButton('touchLeft', () => { input.left = true; }, () => { input.left = false; });
@@ -177,26 +184,35 @@
 
   // ---------- save ----------
   const SAVE_KEY = 'eggsecutioner-save';
+  let loadedSave = {};
+  try {
+    loadedSave = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}') || {};
+  } catch (e) {
+    loadedSave = {}; // one corrupt write should never white-screen the game
+  }
   const save = Object.assign({
+    version: 1,
     corn: 0,
     unlockedLevel: 1,
     stars: {},       // levelIndex -> star count
     weapons: ['egg'],
-    equipped: 'egg'
-  }, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}'));
+    equipped: 'egg',
+    introSeen: false,
+    cornCollected: {}  // levelIndex -> [pickup indices] already banked (one-time corn)
+  }, loadedSave);
   function persistSave() { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); }
 
   // ---------- weapons ----------
   const WEAPONS = {
     egg:       { name: 'EGG',  fullName: 'Egg Lobber',   rate: 3.6, speed: 1120, damage: 1, spread: 1, cost: 0,
                  desc: 'Trusty arcing eggs. Never lets a chicken down.' },
-    kernel:    { name: 'KRNL', fullName: 'Kernel Gun',   rate: 8,   speed: 1280, damage: 1, spread: 1, cost: 60,
+    kernel:    { name: 'KRNL', fullName: 'Kernel Gun',   rate: 6,   speed: 1280, damage: 1, spread: 1, cost: 60,
                  desc: 'Rapid-fire corn kernels. Hoses down anything in front of you.', tint: '#ffd91a', size: 0.7 },
     scrambler: { name: 'SCRM', fullName: 'The Scrambler', rate: 2.2, speed: 1080, damage: 1, spread: 3, cost: 120,
                  desc: 'Three eggs at once in a tight fan. Crowd control.', tint: '#ffe9a8' },
     hardboiled:{ name: 'HARD', fullName: 'Hard-Boiled',  rate: 2.4, speed: 1000, damage: 3, spread: 1, cost: 200,
                  desc: 'Piercing heavy shell. Goes clean through a line of enemies.', tint: '#c8b88e', size: 1.25, pierce: true },
-    golden:    { name: 'GOLD', fullName: 'Golden Egg',   rate: 1.5, speed: 920, damage: 4, spread: 1, cost: 320,
+    golden:    { name: 'GOLD', fullName: 'Golden Egg',   rate: 1.8, speed: 920, damage: 6, spread: 1, cost: 320,
                  desc: 'Explodes on impact, damaging everything nearby.', tint: '#ffbf00', size: 1.3, blast: 190 }
   };
 
@@ -379,22 +395,29 @@
     };
   }
 
+  const LEVEL_SCALING = [
+    { hpMul: 1.0, dmgMul: 1.0 },
+    { hpMul: 1.25, dmgMul: 1.1 },
+    { hpMul: 1.5, dmgMul: 1.2 }
+  ];
+
   function makeEnemy(def) {
+    const scaling = LEVEL_SCALING[Math.min(levelIndex, LEVEL_SCALING.length - 1)] || LEVEL_SCALING[0];
     const base = {
       type: def.type, x: def.x, y: def.y, vx: 0, vy: 0,
       patrol: def.patrol, dir: 1, grounded: false, dead: false,
       flash: 0, telegraph: 0, fireCooldown: 1 + Math.random(), walkCycle: Math.random() * 6
     };
     if (def.type === 'rat') {
-      return Object.assign(base, { w: 80, h: 60, hp: 2, speed: 140, chargeSpeed: 460, damage: 12, recoil: 0 });
+      return Object.assign(base, { w: 80, h: 60, hp: Math.ceil(2 * scaling.hpMul), speed: 140, chargeSpeed: 460, damage: Math.round(12 * scaling.dmgMul), recoil: 0 });
     }
     if (def.type === 'crow') {
       return Object.assign(base, {
-        w: 84, h: 68, hp: 2, speed: 170, damage: 14,
+        w: 84, h: 68, hp: Math.ceil(2 * scaling.hpMul), speed: 170, damage: Math.round(14 * scaling.dmgMul),
         homeY: def.y, state: 'patrol', diveVX: 0, diveVY: 0, bobT: Math.random() * 6
       });
     }
-    return Object.assign(base, { w: 92, h: 112, hp: 4, speed: 90, damage: 10, bulletDamage: 16, recoil: 0 });
+    return Object.assign(base, { w: 92, h: 112, hp: Math.ceil(4 * scaling.hpMul), speed: 90, damage: Math.round(10 * scaling.dmgMul), bulletDamage: Math.round(16 * scaling.dmgMul), recoil: 0 });
   }
 
   function loadLevel(index) {
@@ -404,7 +427,13 @@
     enemies = level.enemies.map(makeEnemy);
     bullets = [];
     enemyBullets = [];
-    pickups = level.pickups.map((p) => Object.assign({ taken: false, bob: Math.random() * 6 }, p));
+    const banked = (save.cornCollected && save.cornCollected[levelIndex]) || [];
+    pickups = level.pickups.map((p, i) => {
+      const pk = Object.assign({ taken: false, bob: Math.random() * 6, idx: i, placed: true }, p);
+      // corn collected on a previous run does not respawn — kills infinite farming
+      if (pk.type === 'corn' && banked.includes(i)) pk.taken = true;
+      return pk;
+    });
     // lift any pickup that ended up inside solid geometry (e.g. hay bales)
     // so it floats just above the obstacle instead of being unreachable
     for (const pk of pickups) {
@@ -531,7 +560,20 @@
 
     // world bounds
     player.x = Math.max(0, Math.min(level.width - player.w, player.x));
-    if (player.y > 1600) damagePlayer(999, player.x); // fell out of world
+    if (player.y > 1600 && !player.dead) {
+      // falling in a pit hurts and throws you back onto the last safe ground —
+      // instant death for a beginner-level gap feels unfair
+      damagePlayer(25, player.x);
+      player.x = player.lastSafeX !== undefined ? player.lastSafeX : level.spawn.x;
+      player.y = (player.lastSafeY !== undefined ? player.lastSafeY : level.spawn.y) - 10;
+      player.vx = 0;
+      player.vy = 0;
+    }
+    // remember the last grounded position as the pit respawn point
+    if (player.grounded && player.invincible <= 0) {
+      player.lastSafeX = player.x;
+      player.lastSafeY = player.y;
+    }
 
     if (player.invincible > 0) player.invincible -= dt;
 
@@ -673,7 +715,7 @@
           const dir = dx > 0 ? 1 : -1;
           enemyBullets.push({
             x: eCX + dir * 40 - 16, y: e.y + 36, w: 32, h: 32,
-            vx: dir * 350, vy: 0, damage: e.bulletDamage, glow: 0
+            vx: dir * 520, vy: 0, damage: e.bulletDamage, glow: 0
           });
           audio.blip(240, 0.12, 'square', 0.05, -80);
         }
@@ -717,7 +759,7 @@
       audio.enemyDie();
       spawnParticles(e.x + e.w / 2, e.y + e.h / 2, e.type === 'rat' ? '#9a8a7a' : '#ff8c3a', 16, 220);
       // corn drop
-      if (Math.random() < 0.6) {
+      if (Math.random() < 0.45) {
         pickups.push({ type: 'corn', x: e.x + e.w / 2 - 10, y: e.y, taken: false, bob: 0 });
       }
       updateHud();
@@ -808,6 +850,11 @@
         } else {
           runCorn += 1;
           save.corn += 1; // banked instantly — death never steals what you picked up
+          if (p.placed && p.idx !== undefined) {
+            if (!save.cornCollected) save.cornCollected = {};
+            if (!save.cornCollected[levelIndex]) save.cornCollected[levelIndex] = [];
+            if (!save.cornCollected[levelIndex].includes(p.idx)) save.cornCollected[levelIndex].push(p.idx);
+          }
           persistSave();
           spawnParticles(p.x + 11, p.y + 11, '#ffd91a', 8, 110);
         }
@@ -1159,6 +1206,16 @@
   function render() {
     ctx.save();
     ctx.clearRect(0, 0, viewW + 2, LOGICAL_H);
+    if (!assetsReady) {
+      ctx.fillStyle = '#141422';
+      ctx.fillRect(0, 0, viewW + 2, LOGICAL_H);
+      ctx.fillStyle = '#ffe9a8';
+      ctx.font = '800 34px system-ui';
+      ctx.textAlign = 'center';
+      ctx.fillText('Loading...', viewW / 2, LOGICAL_H / 2);
+      ctx.restore();
+      return;
+    }
     if (shakeT > 0) {
       const s = shakeMag * (shakeT / shakeDur);
       ctx.translate((Math.random() * 2 - 1) * s, (Math.random() * 2 - 1) * s);
@@ -1178,6 +1235,7 @@
       if (player) drawChicken();
       drawParticles();
       drawControlHints();
+      drawCoopLockedHint();
     }
     ctx.restore();
   }
@@ -1292,7 +1350,8 @@
     ui.completeTitle.textContent = `${level.name} Complete`;
     ui.starRow.textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
     ui.completeStats.textContent = `Kills ${kills}/${level.killTarget} · Corn +${runCorn} · Health ${Math.round(player.hp)}`;
-    document.getElementById('nextLevelButton').style.display = levelIndex + 1 < LEVELS.length ? '' : 'none';
+    const nextIsOpen = levelIndex + 1 < LEVELS.length && !LEVELS[levelIndex + 1].locked;
+    document.getElementById('nextLevelButton').style.display = nextIsOpen ? '' : 'none';
     setOverlay(ui.completeOverlay, true);
   }
 
@@ -1304,9 +1363,27 @@
 
   function checkLevelEnd() {
     if (player.dead || mode !== 'playing') return;
-    if (player.x + player.w >= level.endX) {
+    if (player.x + player.w >= level.endX && kills >= level.killTarget) {
       showComplete();
     }
+  }
+
+  // floating warning when the player reaches the coop without finishing the mission
+  function drawCoopLockedHint() {
+    if (!level || kills >= level.killTarget) return;
+    if (player.x + player.w < level.endX - 500) return;
+    const sx = level.endX - camX + 40;
+    const gy = 1240 - camY - 300 + Math.sin(elapsed * 3) * 8;
+    ctx.save();
+    ctx.font = '800 30px system-ui';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(15, 18, 35, 0.8)';
+    ctx.beginPath();
+    ctx.roundRect(sx - 260, gy - 40, 520, 58, 14);
+    ctx.fill();
+    ctx.fillStyle = '#ffed4a';
+    ctx.fillText(`Eliminate all enemies! ${kills}/${level.killTarget}`, sx, gy);
+    ctx.restore();
   }
 
   function togglePause() {
@@ -1416,11 +1493,11 @@
   });
 
   // ---------- UI wiring ----------
-  let introSeen = false;
   document.getElementById('playButton').addEventListener('click', () => {
     audio.ensure();
-    if (!introSeen) {
-      introSeen = true;
+    if (!save.introSeen) {
+      save.introSeen = true;
+      persistSave();
       playCutscene('select');
     } else {
       showLevelSelect();
@@ -1434,6 +1511,14 @@
   });
   document.getElementById('pauseButton').addEventListener('click', togglePause);
   document.getElementById('resumeButton').addEventListener('click', togglePause);
+  const muteButton = document.getElementById('muteButton');
+  function syncMuteLabel() { muteButton.textContent = audio.muted ? 'Sound: Off' : 'Sound: On'; }
+  syncMuteLabel();
+  muteButton.addEventListener('click', () => {
+    audio.muted = !audio.muted;
+    localStorage.setItem('eggsecutioner-muted', audio.muted ? '1' : '0');
+    syncMuteLabel();
+  });
   document.getElementById('restartButton').addEventListener('click', () => startLevel(levelIndex));
   document.getElementById('quitButton').addEventListener('click', () => {
     clearOverlays();
