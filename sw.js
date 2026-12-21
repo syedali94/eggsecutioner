@@ -1,7 +1,7 @@
 // Eggsecutioner service worker — network-first for code, cache-first for heavy assets.
 // Version bump invalidates everything so deploys reach players immediately.
 const CACHE = 'eggsec-v041';
-const CORE = ['./', './index.html', './style.css', './game.js', './audio.js', './manifest.json'];
+const CORE = ['./', './index.html', './style.css', './game.js', './manifest.json'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE)).then(() => self.skipWaiting()));

@@ -531,3 +531,12 @@ h2 { margin: 0 0 10px; }
     radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.55) 100%),
     repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.08) 0 1px, transparent 1px 3px);
 }
+
+.weapon-button {
+  width: 60px;
+  height: 60px;
+  font-size: 0.8rem;
+  align-self: flex-start;
+  margin-bottom: 46px;
+  background: linear-gradient(160deg, #8a6fe8, #4a2fa8);
+}

@@ -1,7 +1,7 @@
 'use strict';
 // Eggsecutioner — 2D action platformer. Canvas engine, no dependencies.
 (() => {
-  const GAME_VERSION = '0.5.1';
+  const GAME_VERSION = '0.6.0';
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
 
@@ -39,6 +39,32 @@
   ];
   const BG_FILES = { 0: 'assets/bg-barnyard.jpg', 1: 'assets/bg-cornfield.jpg', 2: 'assets/bg-foxden.jpg' };
   const BGS = {};
+  // bake wrap-blended tiles: the right edge band is crossfaded toward the
+  // wrapped-around left edge, so plain (unflipped) tiling has no seam — and no
+  // mirrored symmetry either
+  function bakeBgStrip(im) {
+    const strip = document.createElement('canvas');
+    const band = Math.round(im.width * 0.25);
+    strip.width = im.width;
+    strip.height = im.height;
+    const c = strip.getContext('2d');
+    c.drawImage(im, 0, 0);
+    // crossfade the right-edge band toward wrapped left-edge content
+    const slices = 32;
+    for (let i = 0; i < slices; i++) {
+      const t = i / slices; // 0 at band start -> 1 at the extreme edge
+      const colW = Math.ceil(band / slices) + 1;
+      const x = im.width - band + (i / slices) * band;
+      // source: the matching wrapped column from the image's left side
+      const srcX = ((i / slices) * band) % im.width;
+      c.save();
+      c.globalAlpha = t * 0.85;
+      c.drawImage(im, srcX, 0, colW, im.height, x, 0, colW, im.height);
+      c.restore();
+    }
+    return strip;
+  }
+  const BGSTRIPS = {};
   let assetsReady = false;
   {
     const jobs = [];
@@ -53,7 +79,7 @@
     for (const [k, file] of Object.entries(BG_FILES)) {
       jobs.push(new Promise((res) => {
         const im = new Image();
-        im.onload = () => { BGS[k] = im; res(); };
+        im.onload = () => { BGS[k] = im; BGSTRIPS[k] = bakeBgStrip(im); res(); };
         im.onerror = () => res();
         im.src = file;
       }));
@@ -116,7 +142,25 @@
     enemyDie() { this.blip(520, 0.22, 'square', 0.1, -420); },
     pickup() { this.blip(660, 0.1, 'sine', 0.09, 300); },
     hurt() { this.blip(110, 0.3, 'sawtooth', 0.15, -50); },
-    complete() { this.blip(520, 0.4, 'sine', 0.12, 380); }
+    complete() { this.blip(520, 0.4, 'sine', 0.12, 380); },
+    // tiny step-sequenced bass+hat loop — no audio files, a few hundred bytes
+    music: {
+      timer: null, step: 0,
+      // driving minor-key bass groove (Hz); 0 = rest
+      bass: [110, 0, 110, 0, 130.8, 0, 110, 0, 98, 0, 98, 0, 123.5, 0, 146.8, 130.8],
+      start(audio) {
+        if (this.timer || !audio.ctx) return;
+        this.timer = setInterval(() => {
+          if (audio.muted || !audio.ctx) return;
+          const s = this.step % 16;
+          const f = this.bass[s];
+          if (f) audio.blip(f, 0.16, 'sawtooth', 0.045, 0);
+          if (s % 2 === 0) audio.blip(4200, 0.03, 'square', 0.012, 0); // hat tick
+          if (s === 0 || s === 8) audio.blip(55, 0.1, 'sine', 0.07, -20);  // kick thump
+          this.step++;
+        }, 160);
+      }
+    }
   };
 
   // ---------- input ----------
@@ -132,7 +176,8 @@
     ArrowLeft: 'left', KeyA: 'left',
     ArrowRight: 'right', KeyD: 'right',
     ArrowUp: 'jump', KeyW: 'jump', Space: 'jump',
-    KeyX: 'shoot', KeyK: 'shoot', KeyJ: 'shoot'
+    KeyX: 'shoot', KeyK: 'shoot', KeyJ: 'shoot',
+    KeyQ: 'weapon', KeyE: 'weapon'
   };
   window.addEventListener('keydown', (e) => {
     const action = KEYMAP[e.code];
@@ -140,6 +185,7 @@
     e.preventDefault();
     audio.ensure();
     if (action === 'jump') { if (!e.repeat) pressJump(); }
+    else if (action === 'weapon') { if (!e.repeat) cycleWeapon(); }
     else if (action === 'shoot') {
       if (!e.repeat) input.shootEdgeT = 0.25;
       input.shoot = true;
@@ -162,6 +208,16 @@
   window.addEventListener('blur', clearAllInputs);
   document.addEventListener('visibilitychange', () => { if (document.hidden) clearAllInputs(); });
 
+  // rotate through owned weapons mid-level — the armory shouldn't be menu-only
+  function cycleWeapon() {
+    if (!save.weapons || save.weapons.length < 2) return;
+    const i = save.weapons.indexOf(save.equipped);
+    save.equipped = save.weapons[(i + 1) % save.weapons.length];
+    updateHud();
+    audio.pickup();
+    spawnParticles(player.x + player.w / 2, player.y + 20, '#a8e8ff', 6, 120);
+  }
+
   function bindTouchButton(id, onDown, onUp) {
     const el = document.getElementById(id);
     const down = (e) => {
@@ -182,6 +238,7 @@
   bindTouchButton('touchRight', () => { input.right = true; }, () => { input.right = false; });
   bindTouchButton('touchJump', pressJump, releaseJump);
   bindTouchButton('touchShoot', () => { input.shootEdgeT = 0.25; input.shoot = true; }, () => { input.shoot = false; });
+  bindTouchButton('touchWeapon', cycleWeapon, () => {});
 
   const IS_TOUCH = window.matchMedia?.('(pointer: coarse)').matches || 'ontouchstart' in window;
 
@@ -425,7 +482,7 @@
   let pickups = [];
   let particles = [];
   let camX = 0, camY = 0;
-  let kills = 0, runCorn = 0, elapsed = 0;
+  let kills = 0, runCorn = 0, elapsed = 0, combo = 0, comboT = 0;
   let hitStop = 0;
   let shakeT = 0, shakeMag = 0, shakeDur = 1;
 
@@ -493,6 +550,7 @@
   }
 
   function loadLevel(index) {
+    combo = 0; comboT = 0;
     levelIndex = index;
     level = LEVELS[index];
     player = makePlayer(level.spawn);
@@ -587,6 +645,7 @@
 
   function updatePlayer(dt) {
     const weapon = WEAPONS[save.equipped] || WEAPONS.egg;
+    const wasAirborne = !player.grounded;
 
     // horizontal movement
     const moveDir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
@@ -613,6 +672,7 @@
         player.jumps = 1;
         player.coyote = 0;
         input.jumpBuffer = 0;
+        player.stretch = 1; // takeoff stretch
         audio.jump();
         spawnParticles(player.x + player.w / 2, player.y + player.h, '#d8c8a8', 5, 90);
       } else if (canDoubleJump) {
@@ -629,6 +689,14 @@
     player.vy += GRAVITY * dt;
     player.vy = Math.min(player.vy, 1200);
     moveWithCollisions(player, dt);
+    // landing squash: touched ground while falling fast
+    if (wasAirborne && player.grounded) {
+      if (player.vyLand > 500) {
+        player.squash = 1;
+        spawnParticles(player.x + player.w / 2, player.y + player.h, '#d8c8a8', 4, 80);
+      }
+    }
+    player.vyLand = player.vy;
 
     // world bounds
     player.x = Math.max(0, Math.min(level.width - player.w, player.x));
@@ -657,15 +725,47 @@
       player.fireCooldown = 1 / weapon.rate;
       const bx = player.facing > 0 ? player.x + player.w - 8 : player.x + 8 - 44;
       const by = player.y + 40;
+      // aim assist: gentle vertical snap toward the nearest living enemy in a
+      // forward cone — flat-horizontal shooting stays the baseline, but shots
+      // angle up/down enough to matter on mobile
+      let assistVy = 0;
+      {
+        let bestD = 1e9, bestEdy = 0, bestT = 0;
+        for (const e of enemies) {
+          if (e.dead) continue;
+          const edx = (e.x + e.w / 2) - (player.x + player.w / 2);
+          if (Math.sign(edx) !== player.facing || Math.abs(edx) > 660 || Math.abs(edx) < 40) continue;
+          const edy = (e.y + e.h * 0.55) - (by + 12);
+          if (Math.abs(edy) > 240) continue;
+          if (Math.abs(edx) < bestD) {
+            bestD = Math.abs(edx);
+            bestT = Math.abs(edx) / weapon.speed;
+            // lead the target: predict where it will be when the egg arrives —
+            // without this, diving crows outrun every shot by a full body length
+            const evy = e.state === 'dive' ? e.diveVY : (e.vy || 0);
+            bestEdy = edy + evy * bestT;
+          }
+        }
+        if (bestD < 1e9) {
+          assistVy = bestEdy / Math.max(bestT, 0.06);
+          const cap = weapon.speed * 0.45;
+          assistVy = Math.max(-cap, Math.min(cap, assistVy));
+        }
+      }
       for (let s = 0; s < weapon.spread; s++) {
         bullets.push({
           x: bx, y: by + (s - (weapon.spread - 1) / 2) * 24,
-          w: 32, h: 24, vx: weapon.speed * player.facing, damage: weapon.damage,
+          w: 32, h: 24, vx: weapon.speed * player.facing, vy: assistVy, damage: weapon.damage,
           weapon: save.equipped, spin: 0,
           pierce: Boolean(weapon.pierce), blast: weapon.blast || 0,
           size: weapon.size || 1, tint: weapon.tint || null, hitSet: null
         });
       }
+      // ejected casing flipping backward — pure arcade texture
+      particles.push({
+        x: bx, y: by + 6, vx: -player.facing * (120 + Math.random() * 80), vy: -260 - Math.random() * 80,
+        life: 0.7, age: 0, color: '#d8a832', size: 7, grav: 1400
+      });
       audio.shoot();
       player.muzzle = 0.07;
     }
@@ -793,10 +893,21 @@
       } else if (e.state === 'dive') {
         e.vx = e.diveVX;
         e.y += e.diveVY * dt;
-        e.x += 0; // horizontal applied via vx below
-        if (e.y > 1120 || e.y + e.h >= player.y && Math.abs(dx) < 120) {
-          e.state = 'return';
+        // bottom out into a low horizontal strafing run at player height — this
+        // is the fair attack window: flat shots connect, diving shots track
+        const strafeY = player.y + player.h - e.h - 40;
+        if (e.y >= strafeY || e.y > 1120) {
+          e.y = Math.min(e.y, 1120);
+          e.state = 'strafe';
+          e.stateT = e.kamikaze ? 2.2 : 1.3;
+          e.vx = Math.sign(e.diveVX || dx || 1) * (e.kamikaze ? 420 : 340);
         }
+      } else if (e.state === 'strafe') {
+        // level flight across the player — long enough to be shot down,
+        // dangerous enough that ignoring it costs you
+        e.stateT -= dt;
+        e.y += Math.sin(e.bobT * 6) * 40 * dt; // slight weave, stays in the band
+        if (e.stateT <= 0) e.state = 'return';
       } else { // return to home height
         e.vx = e.dir * e.speed * 0.7;
         e.y -= 340 * dt;
@@ -939,9 +1050,16 @@
       e.dead = true;
       e.telegraph = 0;
       kills++;
+      // combo chain: kills within 4s of each other build a multiplier
+      combo = comboT > 0 ? combo + 1 : 1;
+      comboT = 4;
       hitStop = 0.05; // freeze-frame sells the impact
       shake(7, 0.22);
       audio.enemyDie();
+      if (combo >= 3) {
+        // hot streaks literally rain corn
+        pickups.push({ type: 'corn', x: e.x + e.w / 2 + 30, y: e.y - 10, taken: false, bob: 0 });
+      }
       spawnParticles(e.x + e.w / 2, e.y + e.h / 2, e.type === 'rat' ? '#9a8a7a' : '#ff8c3a', 16, 220);
       if (e.type === 'boss') {
         // the tank goes up in a proper explosion and bursts into corn
@@ -964,6 +1082,7 @@
   function updateProjectiles(dt) {
     for (const b of bullets) {
       b.x += b.vx * dt;
+      if (b.vy) b.y += b.vy * dt;
       b.spin += dt * 12;
       let hitSomething = false;
       for (const p of level.platforms) {
@@ -1071,6 +1190,7 @@
   function updateParticles(dt) {
     for (const p of particles) {
       p.age += dt;
+      if (p.grav) p.vy += p.grav * dt;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.vy += 1800 * dt;
@@ -1091,25 +1211,15 @@
 
   // ---------- rendering ----------
   function drawBackground() {
-    const bg = BGS[levelIndex];
-    if (bg) {
-      // cover-fit the background to the logical height, parallax at 0.25.
-      // alternate tiles are mirror-flipped so edges join seamlessly
-      const scaleBg = LOGICAL_H / bg.height;
-      const bw = bg.width * scaleBg;
+    const strip = BGSTRIPS[levelIndex];
+    if (strip) {
+      // the strip is two mirrored tiles pre-crossfaded at load — tile it as a
+      // plain repeating image, seams already blended away
+      const scaleBg = LOGICAL_H / strip.height;
+      const bw = strip.width * scaleBg;
       const off = -((camX * 0.25) % bw);
-      let tileIdx = Math.floor((camX * 0.25) / bw) - 1;
       for (let x = off - bw; x < viewW + bw; x += bw) {
-        if (tileIdx % 2 !== 0) {
-          ctx.save();
-          ctx.translate(x + bw / 2, 0);
-          ctx.scale(-1, 1);
-          ctx.drawImage(bg, -bw / 2, -camY * 0.25, bw, LOGICAL_H + camY * 0.25 + 200);
-          ctx.restore();
-        } else {
-          ctx.drawImage(bg, x, -camY * 0.25, bw, LOGICAL_H + camY * 0.25 + 200);
-        }
-        tileIdx++;
+        ctx.drawImage(strip, x, -camY * 0.25, bw, LOGICAL_H + camY * 0.25 + 200);
       }
       return;
     }
@@ -1233,9 +1343,12 @@
 
   function drawChicken() {
     if (player.invincible > 0 && player.invincible < 0.8 && Math.floor(player.invincible * 12) % 2 === 0) return; // blink (post-hurt)
+    // squash & stretch impulses decay fast — they only read for a few frames
+    player.stretch = Math.max(0, (player.stretch || 0) - 0.055);
+    player.squash = Math.max(0, (player.squash || 0) - 0.075);
     const cx = player.x - camX + player.w / 2;
     const bottomY = player.y - camY + player.h;
-    const H = player.h * 1.18;
+    const H = player.h * 1.18 * (1 + (player.stretch || 0) * 0.16 - (player.squash || 0) * 0.18);
     let frame;
     if (player.dead) frame = 'chicken-r2c2';
     else if (player.invincible > 0.8) frame = 'chicken-r2c1'; // hurt recoil, first moments after a hit
@@ -1357,7 +1470,7 @@
     const P = e.type === 'crowx' ? 'crowx' : 'crow';
     let frame;
     if (e.dead) frame = P + '-r1c2';
-    else if (e.state === 'dive') frame = P + '-r1c1';
+    else if (e.state === 'dive' || e.state === 'strafe') frame = P + '-r1c1';
     else frame = Math.floor(e.bobT * 5) % 2 === 0 ? P + '-r0c0' : P + '-r0c1';
     ctx.save();
     if (e.flash > 0 && !e.dead) ctx.filter = 'brightness(2.2) saturate(0.4)';
@@ -1515,6 +1628,7 @@
       drawParticles();
       drawControlHints();
       drawCoopLockedHint();
+      drawComboMeter();
     }
     ctx.restore();
   }
@@ -1584,6 +1698,7 @@
 
   // ---------- flow ----------
   function startLevel(index) {
+    audio.music.start(audio);
     loadLevel(index);
     mode = 'playing';
     clearOverlays();
@@ -1648,6 +1763,25 @@
   }
 
   // floating warning when the player reaches the coop without finishing the mission
+  function drawComboMeter() {
+    if (mode !== 'playing' || combo < 2) return;
+    ctx.save();
+    ctx.font = '800 34px system-ui';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = combo >= 4 ? '#ffbf00' : '#ffe9a8';
+    ctx.strokeStyle = 'rgba(15, 18, 35, 0.85)';
+    ctx.lineWidth = 6;
+    const label = 'COMBO x' + combo;
+    ctx.strokeText(label, viewW / 2, 108);
+    ctx.fillText(label, viewW / 2, 108);
+    // draining timer bar under the label
+    ctx.fillStyle = 'rgba(15, 18, 35, 0.6)';
+    ctx.fillRect(viewW / 2 - 70, 118, 140, 8);
+    ctx.fillStyle = '#ffbf00';
+    ctx.fillRect(viewW / 2 - 70, 118, 140 * (comboT / 4), 8);
+    ctx.restore();
+  }
+
   function drawCoopLockedHint() {
     if (!level || kills >= level.killTarget) return;
     if (player.x + player.w < level.endX - 500) return;
@@ -1853,6 +1987,7 @@
     while (accumulator >= STEP) {
       accumulator -= STEP;
       elapsed += STEP;
+      comboT = Math.max(0, comboT - STEP);
       updatePlayer(STEP);
       if (!player.dead) {
         for (const e of enemies) updateEnemy(e, STEP);
