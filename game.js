@@ -1,23 +1,31 @@
 'use strict';
 // Eggsecutioner — 2D action platformer. Canvas engine, no dependencies.
 (() => {
-  const GAME_VERSION = '0.7.2';
+  const GAME_VERSION = '0.7.3';
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
 
   // ---------- world scaling ----------
   const LOGICAL_H = 720;
-  let scale = 1, viewW = 1280, cssW = 1280, cssH = 720, dpr = 1;
+  let scale = 1, viewW = 1280, cssW = 1280, cssH = 720, dpr = 1, viewYOff = 0;
 
   function resize() {
     cssW = Math.max(320, canvas.parentElement.offsetWidth || window.innerWidth);
     cssH = Math.max(320, canvas.parentElement.offsetHeight || window.innerHeight);
     scale = cssH / LOGICAL_H;
     viewW = cssW / scale;
+    // never let the viewport go narrower than fox aggro range — on 4:3 tablets
+    // foxes could shoot from offscreen. Zoom out and center instead.
+    if (viewW < 1080) {
+      scale = cssW / 1080;
+      viewW = 1080;
+    }
     dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.round(cssW * dpr);
     canvas.height = Math.round(cssH * dpr);
-    ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
+    // vertical centering offset when zoomed out (world is shorter than canvas)
+    viewYOff = Math.max(0, (cssH / scale - LOGICAL_H) / 2);
+    ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, dpr * scale * viewYOff);
   }
   window.addEventListener('resize', resize);
   resize();
