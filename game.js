@@ -1,7 +1,7 @@
 'use strict';
 // Eggsecutioner — 2D action platformer. Canvas engine, no dependencies.
 (() => {
-  const GAME_VERSION = '0.3.2';
+  const GAME_VERSION = '0.3.4';
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
 
@@ -116,7 +116,7 @@
   };
 
   // ---------- input ----------
-  const input = { left: false, right: false, shoot: false, jumpHeld: false, jumpBuffer: 0 };
+  const input = { left: false, right: false, shoot: false, shootEdgeT: 0, jumpHeld: false, jumpBuffer: 0 };
 
   function pressJump() {
     input.jumpBuffer = 0.12;
@@ -136,7 +136,10 @@
     e.preventDefault();
     audio.ensure();
     if (action === 'jump') { if (!e.repeat) pressJump(); }
-    else input[action] = true;
+    else if (action === 'shoot') {
+      if (!e.repeat) input.shootEdgeT = 0.25;
+      input.shoot = true;
+    } else input[action] = true;
   });
   window.addEventListener('keyup', (e) => {
     const action = KEYMAP[e.code];
@@ -158,7 +161,7 @@
   bindTouchButton('touchLeft', () => { input.left = true; }, () => { input.left = false; });
   bindTouchButton('touchRight', () => { input.right = true; }, () => { input.right = false; });
   bindTouchButton('touchJump', pressJump, releaseJump);
-  bindTouchButton('touchShoot', () => { input.shoot = true; }, () => { input.shoot = false; });
+  bindTouchButton('touchShoot', () => { input.shootEdgeT = 0.25; input.shoot = true; }, () => { input.shoot = false; });
 
   const IS_TOUCH = window.matchMedia?.('(pointer: coarse)').matches || 'ontouchstart' in window;
 
@@ -534,7 +537,9 @@
 
     // shooting — flat horizontal, KB style
     player.fireCooldown -= dt;
-    if (input.shoot && player.fireCooldown <= 0 && !player.dead) {
+    if (input.shootEdgeT > 0) input.shootEdgeT -= dt;
+    if (input.shootEdgeT > 0 && player.fireCooldown <= 0 && !player.dead) {
+      input.shootEdgeT = 0;
       player.fireCooldown = 1 / weapon.rate;
       const bx = player.facing > 0 ? player.x + player.w - 8 : player.x + 8 - 44;
       const by = player.y + 40;
@@ -560,8 +565,8 @@
 
   function updateEnemy(e, dt) {
     if (e.dead) {
-      // dead crows tumble out of the air instead of floating in place
-      if (e.type === 'crow' && !e.corpseRest) {
+      // corpses obey gravity — nothing floats in mid-air after dying
+      if (!e.corpseRest) {
         e.vy = Math.min((e.vy || 0) + GRAVITY * dt, 1000);
         e.vx = 0;
         moveWithCollisions(e, dt);
@@ -972,8 +977,8 @@
     drawSprite(SPRITES[frame], cx, bottomY, H, player.facing < 0);
     // muzzle flash centered on the gun tip right after firing
     if (player.muzzle > 0 && SPRITES.prop4 && !player.dead) {
-      const fx = cx + player.facing * H * 0.62;
-      const fy = bottomY - H * 0.5;
+      const fx = cx + player.facing * H * 0.44;
+      const fy = bottomY - H * 0.52;
       drawSpriteCentered(SPRITES.prop4, fx, fy, 58, player.facing < 0, Math.min(1, player.muzzle / 0.04));
     }
   }
@@ -1014,8 +1019,8 @@
     drawSprite(SPRITES[frame], cx, bottomY, H, faceDir < 0);
     // telegraph glint at the rifle muzzle while winding up a shot
     if (!e.dead && e.telegraph > 0 && SPRITES.prop4) {
-      const fx = cx + e.dir * H * 0.6;
-      const fy = bottomY - H * 0.44;
+      const fx = cx + e.dir * H * 0.42;
+      const fy = bottomY - H * 0.46;
       drawSpriteCentered(SPRITES.prop4, fx, fy, 26 + (0.45 - e.telegraph) * 60, e.dir < 0, 0.8);
     }
     ctx.restore();
@@ -1118,7 +1123,9 @@
         ctx.drawImage(img, p.x - camX - w / 2, p.y - camY - grow / 2, w, grow);
       } else {
         ctx.fillStyle = p.color;
-        ctx.fillRect(p.x - camX - p.size / 2, p.y - camY - p.size / 2, p.size, p.size);
+        ctx.beginPath();
+        ctx.arc(p.x - camX, p.y - camY, p.size * 0.4 * (1 - p.age / p.life * 0.5), 0, Math.PI * 2);
+        ctx.fill();
       }
     }
     ctx.globalAlpha = 1;
