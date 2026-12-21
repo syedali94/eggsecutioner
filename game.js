@@ -1,7 +1,7 @@
 'use strict';
 // Eggsecutioner — 2D action platformer. Canvas engine, no dependencies.
 (() => {
-  const GAME_VERSION = '0.3.0';
+  const GAME_VERSION = '0.3.1';
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
 
@@ -30,7 +30,7 @@
     'rat-r0c0', 'rat-r0c1', 'rat-r0c2', 'rat-r1c0', 'rat-r1c1', 'rat-r1c2',
     'fox-r0c0', 'fox-r0c1', 'fox-r0c2', 'fox-r1c0', 'fox-r1c1', 'fox-r1c2',
     'crow-r0c0', 'crow-r0c1', 'crow-r1c0', 'crow-r1c1', 'crow-r1c2',
-    'env0', 'env1', 'env2', 'env3', 'env4', 'env5', 'env6', 'env7', 'env8', 'env9',
+    'env0', 'env1', 'env2', 'env3', 'env4', 'env5', 'env6', 'env7', 'env8', 'env9', 'grass-strip',
     'prop0', 'prop2', 'prop3', 'prop4', 'prop5', 'prop6',
     'boss1', 'boss2', 'boss0', 'boss3', 'boss4'
   ];
@@ -301,6 +301,7 @@
   // World scale: all level geometry is authored at half size and scaled x2 at
   // load, so characters occupy Killer Bean proportions (~15% of screen height).
   const WORLD_SCALE = 2;
+  const GROUND_TOP = 620 * WORLD_SCALE; // 1240 — top face of the ground band
   for (const lvl of LEVELS) {
     lvl.width *= WORLD_SCALE;
     lvl.endX *= WORLD_SCALE;
@@ -308,6 +309,29 @@
     lvl.platforms = lvl.platforms.map((p) => ({ x: p.x * WORLD_SCALE, y: p.y * WORLD_SCALE, w: p.w * WORLD_SCALE, h: p.h * WORLD_SCALE }));
     lvl.enemies = lvl.enemies.map((e) => ({ ...e, x: e.x * WORLD_SCALE, y: e.y * WORLD_SCALE, patrol: e.patrol ? e.patrol.map((v) => v * WORLD_SCALE) : undefined }));
     lvl.pickups = lvl.pickups.map((p) => ({ ...p, x: p.x * WORLD_SCALE, y: p.y * WORLD_SCALE }));
+    // compress floating-platform vertical spread toward the ground (~0.72):
+    // jump apex is ~290px, so platforms must sit within reach of each other
+    for (const p of lvl.platforms) {
+      if (p.h < 120 && !p.decor) {
+        p.y = GROUND_TOP - (GROUND_TOP - p.y) * 0.72;
+      }
+    }
+  }
+
+  // solid hay bale obstacles — jumpable cover, placed clear of patrol paths.
+  // authored in world (post-scale) coords directly, sitting on the ground.
+  const HAY_BALES = {
+    0: [560, 3300, 6100],
+    1: [1400, 4000, 7100]
+  };
+  for (const [li, xs] of Object.entries(HAY_BALES)) {
+    const lvl = LEVELS[li];
+    for (const x of xs) {
+      // skip if the spot falls in a ground gap
+      const onGround = lvl.platforms.some((p) => p.h >= 120 && x > p.x + 60 && x + 190 < p.x + p.w - 60);
+      if (!onGround) continue;
+      lvl.platforms.push({ x, y: GROUND_TOP - 140, w: 190, h: 140, decor: 'hay' });
+    }
   }
 
   // ---------- game state ----------
@@ -322,6 +346,14 @@
   let particles = [];
   let camX = 0, camY = 0;
   let kills = 0, runCorn = 0, elapsed = 0;
+  let hitStop = 0;
+  let shakeT = 0, shakeMag = 0, shakeDur = 1;
+
+  function shake(mag, dur) {
+    shakeMag = Math.max(shakeMag, mag);
+    shakeT = dur;
+    shakeDur = dur;
+  }
 
   function makePlayer(spawn) {
     return {
@@ -416,6 +448,7 @@
     player.invincible = 1.2;
     player.vx = (player.x + player.w / 2 < fromX ? -1 : 1) * 520;
     player.vy = -640;
+    shake(9, 0.28);
     audio.hurt();
     spawnParticles(player.x + player.w / 2, player.y + 20, '#ff2a4b', 10);
     if (player.hp <= 0) {
@@ -504,7 +537,16 @@
   }
 
   function updateEnemy(e, dt) {
-    if (e.dead) return;
+    if (e.dead) {
+      // dead crows tumble out of the air instead of floating in place
+      if (e.type === 'crow' && !e.corpseRest) {
+        e.vy = Math.min((e.vy || 0) + GRAVITY * dt, 1000);
+        e.vx = 0;
+        moveWithCollisions(e, dt);
+        if (e.grounded) e.corpseRest = true;
+      }
+      return;
+    }
     e.flash = Math.max(0, e.flash - dt);
     e.walkCycle += dt * 8;
 
@@ -634,7 +676,10 @@
     spawnParticles(bullet.x, bullet.y, '#ffe9a8', 5, 110);
     if (e.hp <= 0) {
       e.dead = true;
+      e.telegraph = 0;
       kills++;
+      hitStop = 0.05; // freeze-frame sells the impact
+      shake(7, 0.22);
       audio.enemyDie();
       spawnParticles(e.x + e.w / 2, e.y + e.h / 2, e.type === 'rat' ? '#9a8a7a' : '#ff8c3a', 16, 220);
       // corn drop
@@ -673,6 +718,7 @@
       }
       if (hitSomething) {
         if (b.blast) {
+          shake(13, 0.35);
           particles.push({ x: b.x + 8, y: b.y + 6, vx: 0, vy: 0, life: 0.45, age: 0, img: 'prop3', size: 190, color: '#ffbf00' });
           spawnParticles(b.x + 8, b.y + 6, '#ffbf00', 16, 260);
           spawnParticles(b.x + 8, b.y + 6, '#ff6b00', 10, 180);
@@ -727,6 +773,8 @@
           spawnParticles(p.x + 11, p.y + 11, '#ff2a4b', 10, 120);
         } else {
           runCorn += 1;
+          save.corn += 1; // banked instantly — death never steals what you picked up
+          persistSave();
           spawnParticles(p.x + 11, p.y + 11, '#ffd91a', 8, 110);
         }
         updateHud();
@@ -780,7 +828,7 @@
     const groundY = 1240; // top face of the ground band (post-scale)
     const kinds = levelIndex === 1
       ? ['env3', 'env4', 'env5', 'env4', 'env3', 'env5']
-      : ['env7', 'env9', 'env6', 'env8', 'env9', 'env7'];
+      : ['env7', 'env8', 'env7', 'env8', 'env7', 'env8'];
     const spacing = 640;
     for (let wx = Math.floor((camX - 100) / spacing) * spacing; wx < camX + viewW + 200; wx += spacing) {
       if (wx < 60) continue; // keep spawn area clean
@@ -797,43 +845,69 @@
   }
 
   function drawPlatforms() {
-    const groundImg = SPRITES.env0;
+    const grassImg = SPRITES['grass-strip'];
     const platImg = SPRITES.env2;
+    const hayImg = SPRITES.env9;
+    // dark pit base: anything not covered by a ground segment reads as a hole
+    const groundScreenY = 1240 - camY;
+    if (groundScreenY < LOGICAL_H + 100) {
+      const pitGrad = ctx.createLinearGradient(0, groundScreenY, 0, groundScreenY + 260);
+      pitGrad.addColorStop(0, '#1c1108');
+      pitGrad.addColorStop(0.25, '#31200f');
+      pitGrad.addColorStop(1, '#4a3120');
+      ctx.fillStyle = pitGrad;
+      ctx.fillRect(0, groundScreenY, viewW + 2, LOGICAL_H - groundScreenY + 200);
+    }
     for (const p of level.platforms) {
       const sx = p.x - camX;
       if (sx + p.w < -80 || sx > viewW + 80) continue;
-      const isGround = p.h >= 120;
       const py = p.y - camY;
+      if (p.decor === 'hay') {
+        // solid hay bale — drawn slightly oversized so it reads as cover
+        if (hayImg) {
+          const hw = p.h * 1.15 * (hayImg.width / hayImg.height);
+          ctx.drawImage(hayImg, sx + p.w / 2 - hw / 2, py - p.h * 0.15, hw, p.h * 1.15);
+        } else {
+          ctx.fillStyle = '#d8a832';
+          ctx.fillRect(sx, py, p.w, p.h);
+        }
+        continue;
+      }
+      const isGround = p.h >= 120;
       if (isGround) {
-        // dirt base fill below the sprite strip
-        ctx.fillStyle = '#4a3120';
+        // continuous dirt body
+        ctx.fillStyle = '#5a3d22';
         ctx.fillRect(sx, py, p.w, p.h + 400);
-        if (groundImg) {
-          // tile grass-topped dirt blocks along the ground surface
-          const tileH = 200;
-          const tileW = tileH * (groundImg.width / groundImg.height);
-          for (let x = sx - ((p.x % tileW) + tileW) % tileW; x < sx + p.w; x += tileW) {
-            ctx.drawImage(groundImg, x, py - 4, tileW + 1, tileH);
+        // subtle texture flecks, deterministic per position
+        ctx.fillStyle = 'rgba(0,0,0,0.18)';
+        for (let wx = Math.floor(p.x / 110) * 110; wx < p.x + p.w; wx += 110) {
+          const dx = wx - camX + ((wx * 7) % 43);
+          const dy = py + 90 + ((wx * 13) % 120);
+          if (dx > sx - 10 && dx < sx + p.w) ctx.fillRect(dx, dy, 10, 6);
+        }
+        if (grassImg) {
+          // continuous grass strip overlapping tiles so no seams appear
+          const tileH = 118;
+          const tileW = tileH * (grassImg.width / grassImg.height);
+          const step = tileW * 0.86;
+          const startX = sx - ((p.x % step) + step) % step;
+          for (let x = startX; x < sx + p.w; x += step) {
+            ctx.drawImage(grassImg, x, py - tileH * 0.62, tileW, tileH);
           }
         } else {
-          ctx.fillStyle = level.groundColor;
-          ctx.fillRect(sx, py, p.w, p.h);
           ctx.fillStyle = level.grassColor;
           ctx.fillRect(sx, py, p.w, 28);
         }
       } else {
         if (platImg) {
-          // wooden walkway: repeat segments, squashed to platform thickness
+          // integer number of full plank segments — never sliced mid-plank
           const segW = p.h * (platImg.width / platImg.height) * 2.2;
-          const drawH = p.h * 2.4; // legs extend below the walking surface
-          ctx.save();
-          ctx.beginPath();
-          ctx.rect(sx, py - drawH * 0.28, p.w, drawH);
-          ctx.clip();
-          for (let x = sx; x < sx + p.w; x += segW) {
-            ctx.drawImage(platImg, x, py - drawH * 0.28, segW + 1, drawH);
+          const n = Math.max(1, Math.round(p.w / segW));
+          const fitW = p.w / n;
+          const drawH = p.h * 2.4;
+          for (let i = 0; i < n; i++) {
+            ctx.drawImage(platImg, sx + i * fitW, py - drawH * 0.28, fitW + 0.5, drawH);
           }
-          ctx.restore();
         } else {
           ctx.fillStyle = '#a8763e';
           ctx.fillRect(sx, py, p.w, p.h);
@@ -868,9 +942,14 @@
     const bottomY = e.y - camY + e.h;
     const H = e.h * 1.55;
     let frame;
+    const nearPlayer = Math.abs((player.x + player.w / 2) - (e.x + e.w / 2)) < 130;
     if (e.dead) frame = 'rat-r1c2';
-    else if (Math.abs(e.vx) > e.speed + 20) frame = 'rat-r0c2'; // lunging charge
-    else frame = Math.floor(e.walkCycle * 0.55) % 2 === 0 ? 'rat-r1c0' : 'rat-r0c1';
+    else if (nearPlayer && Math.abs(e.vx) > e.speed + 20) frame = 'rat-r0c2'; // lunge only at arm's reach
+    else if (Math.abs(e.vx) > 5) {
+      // scurry — alternation rate scales with actual speed so legs match ground speed
+      const rate = Math.abs(e.vx) > e.speed + 20 ? 1.4 : 0.7;
+      frame = Math.floor(e.walkCycle * rate) % 2 === 0 ? 'rat-r1c0' : 'rat-r1c1';
+    } else frame = 'rat-r0c0';
     ctx.save();
     if (e.flash > 0 && !e.dead) ctx.filter = 'brightness(2.2) saturate(0.4)';
     const faceDir = e.dead ? 1 : (Math.abs(e.vx) > 5 ? Math.sign(e.vx) : e.dir);
@@ -886,14 +965,14 @@
     if (e.dead) frame = 'fox-r1c2';
     else if (e.flash > 0) frame = 'fox-r1c1'; // flinch
     else if (e.telegraph > 0 || e.fireCooldown < 0.5) frame = 'fox-r1c0'; // aiming/shooting
-    else if (Math.abs(e.vx) > 5) frame = Math.floor(e.walkCycle * 0.5) % 2 === 0 ? 'fox-r0c0' : 'fox-r0c2';
+    else if (Math.abs(e.vx) > 5) frame = Math.floor(e.walkCycle * 0.9) % 2 === 0 ? 'fox-r0c0' : 'fox-r0c2';
     else frame = 'fox-r0c1';
     ctx.save();
     if (e.flash > 0 && !e.dead) ctx.filter = 'brightness(1.7)';
     const faceDir = e.dead ? 1 : e.dir;
     drawSprite(SPRITES[frame], cx, bottomY, H, faceDir < 0);
     // telegraph glint at the muzzle while winding up a shot
-    if (e.telegraph > 0 && SPRITES.prop4) {
+    if (!e.dead && e.telegraph > 0 && SPRITES.prop4) {
       const fx = cx + e.dir * e.w * 0.75;
       drawSprite(SPRITES.prop4, fx, bottomY - H * 0.5, 30 + (0.45 - e.telegraph) * 60, e.dir < 0, 0.8);
     }
@@ -908,7 +987,7 @@
     let frame;
     if (e.dead) frame = 'crow-r1c2';
     else if (e.state === 'dive') frame = 'crow-r1c1';
-    else frame = Math.floor(e.bobT * 7) % 2 === 0 ? 'crow-r0c0' : 'crow-r1c0';
+    else frame = Math.floor(e.bobT * 4.5) % 2 === 0 ? 'crow-r0c0' : 'crow-r1c0';
     ctx.save();
     if (e.flash > 0 && !e.dead) ctx.filter = 'brightness(2.2) saturate(0.4)';
     drawSprite(SPRITES[frame], cx, bottomY, H, faceDir < 0);
@@ -1031,6 +1110,10 @@
   function render() {
     ctx.save();
     ctx.clearRect(0, 0, viewW + 2, LOGICAL_H);
+    if (shakeT > 0) {
+      const s = shakeMag * (shakeT / shakeDur);
+      ctx.translate((Math.random() * 2 - 1) * s, (Math.random() * 2 - 1) * s);
+    }
     drawBackground();
     if (level) {
       drawEndFlag();
@@ -1045,7 +1128,32 @@
       drawProjectiles();
       if (player) drawChicken();
       drawParticles();
+      drawControlHints();
     }
+    ctx.restore();
+  }
+
+  // fading control prompts for the first seconds of a level — the game
+  // should never make players guess how to shoot
+  function drawControlHints() {
+    if (mode !== 'playing' || elapsed > 6.5) return;
+    const alpha = elapsed > 5.5 ? (6.5 - elapsed) : 1;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    const lines = IS_TOUCH
+      ? ['<  >  move', 'UP — jump, again mid-air for double jump', 'FIRE — shoot']
+      : ['Move:  \u2190 \u2192  or  A D', 'Jump:  Space  (again mid-air = double jump)', 'Shoot:  X  or  K'];
+    ctx.font = '600 26px system-ui';
+    ctx.textAlign = 'center';
+    const w = 620;
+    const x = viewW / 2;
+    const y = LOGICAL_H - 190;
+    ctx.fillStyle = 'rgba(15, 18, 35, 0.78)';
+    ctx.beginPath();
+    ctx.roundRect(x - w / 2, y - 36, w, 118, 16);
+    ctx.fill();
+    ctx.fillStyle = '#ffe9a8';
+    lines.forEach((line, i) => ctx.fillText(line, x, y + i * 34));
     ctx.restore();
   }
 
@@ -1075,7 +1183,7 @@
     ui.killCount.textContent = kills;
     ui.killTarget.textContent = level ? level.killTarget : 0;
     ui.healthValue.textContent = Math.max(0, Math.round(player ? player.hp : 100));
-    ui.cornCount.textContent = save.corn + runCorn;
+    ui.cornCount.textContent = save.corn;
     ui.weaponIcon.textContent = (WEAPONS[save.equipped] || WEAPONS.egg).name;
   }
 
@@ -1131,7 +1239,6 @@
     const stars = computeStars();
     save.stars[levelIndex] = Math.max(save.stars[levelIndex] || 0, stars);
     save.unlockedLevel = Math.max(save.unlockedLevel, Math.min(LEVELS.length, levelIndex + 2));
-    save.corn += runCorn;
     persistSave();
     ui.completeTitle.textContent = `${level.name} Complete`;
     ui.starRow.textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
@@ -1142,7 +1249,7 @@
 
   function showDeath() {
     mode = 'dead';
-    ui.deadStats.textContent = `Kills ${kills}/${level.killTarget} · Corn lost (bank it by finishing!)`;
+      ui.deadStats.textContent = `Kills ${kills}/${level.killTarget} · Corn +${runCorn} (safe in the bank)`;
     setOverlay(ui.deadOverlay, true);
   }
 
@@ -1277,6 +1384,12 @@
       render();
       return;
     }
+    if (hitStop > 0) {
+      hitStop -= dt;
+      render();
+      return;
+    }
+    if (shakeT > 0) shakeT -= dt;
     accumulator += dt;
     while (accumulator >= STEP) {
       accumulator -= STEP;
