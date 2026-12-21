@@ -1,0 +1,14 @@
+{
+  "name": "Eggsecutioner",
+  "short_name": "Eggsecutioner",
+  "description": "A Killer Bean-inspired 2D action platformer. One chicken against the Fox Syndicate.",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0e1420",
+  "theme_color": "#3fae4a",
+  "icons": [
+    { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
