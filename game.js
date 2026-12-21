@@ -1,7 +1,7 @@
 'use strict';
 // Eggsecutioner — 2D action platformer. Canvas engine, no dependencies.
 (() => {
-  const GAME_VERSION = '0.2.0';
+  const GAME_VERSION = '0.2.1';
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
 
@@ -103,14 +103,14 @@
   const IS_TOUCH = window.matchMedia?.('(pointer: coarse)').matches || 'ontouchstart' in window;
 
   // ---------- physics constants ----------
-  const GRAVITY = 2000;
-  const RUN_SPEED = 285;
-  const RUN_ACCEL = 2400;
-  const JUMP_VEL = -760;
-  const DOUBLE_JUMP_VEL = -660;
+  const GRAVITY = 4000;
+  const RUN_SPEED = 570;
+  const RUN_ACCEL = 4800;
+  const JUMP_VEL = -1520;
+  const DOUBLE_JUMP_VEL = -1320;
   const JUMP_CUT = 0.45; // velocity multiplier when jump released early
   const COYOTE_TIME = 0.1;
-  const PLAYER_W = 44, PLAYER_H = 52;
+  const PLAYER_W = 88, PLAYER_H = 104;
 
   // ---------- save ----------
   const SAVE_KEY = 'eggsecutioner-save';
@@ -125,16 +125,16 @@
 
   // ---------- weapons ----------
   const WEAPONS = {
-    egg:       { name: 'EGG',  fullName: 'Egg Lobber',   rate: 3.6, speed: 560, damage: 1, spread: 1, cost: 0,
+    egg:       { name: 'EGG',  fullName: 'Egg Lobber',   rate: 3.6, speed: 1120, damage: 1, spread: 1, cost: 0,
                  desc: 'Trusty arcing eggs. Never lets a chicken down.' },
-    kernel:    { name: 'KRNL', fullName: 'Kernel Gun',   rate: 8,   speed: 640, damage: 1, spread: 1, cost: 60,
+    kernel:    { name: 'KRNL', fullName: 'Kernel Gun',   rate: 8,   speed: 1280, damage: 1, spread: 1, cost: 60,
                  desc: 'Rapid-fire corn kernels. Hoses down anything in front of you.', tint: '#ffd91a', size: 0.7 },
-    scrambler: { name: 'SCRM', fullName: 'The Scrambler', rate: 2.2, speed: 540, damage: 1, spread: 3, cost: 120,
+    scrambler: { name: 'SCRM', fullName: 'The Scrambler', rate: 2.2, speed: 1080, damage: 1, spread: 3, cost: 120,
                  desc: 'Three eggs at once in a tight fan. Crowd control.', tint: '#ffe9a8' },
-    hardboiled:{ name: 'HARD', fullName: 'Hard-Boiled',  rate: 2.4, speed: 500, damage: 3, spread: 1, cost: 200,
+    hardboiled:{ name: 'HARD', fullName: 'Hard-Boiled',  rate: 2.4, speed: 1000, damage: 3, spread: 1, cost: 200,
                  desc: 'Piercing heavy shell. Goes clean through a line of enemies.', tint: '#c8b88e', size: 1.25, pierce: true },
-    golden:    { name: 'GOLD', fullName: 'Golden Egg',   rate: 1.5, speed: 460, damage: 4, spread: 1, cost: 320,
-                 desc: 'Explodes on impact, damaging everything nearby.', tint: '#ffbf00', size: 1.3, blast: 95 }
+    golden:    { name: 'GOLD', fullName: 'Golden Egg',   rate: 1.5, speed: 920, damage: 4, spread: 1, cost: 320,
+                 desc: 'Explodes on impact, damaging everything nearby.', tint: '#ffbf00', size: 1.3, blast: 190 }
   };
 
   // ---------- levels ----------
@@ -250,6 +250,18 @@
     }
   ];
 
+  // World scale: all level geometry is authored at half size and scaled x2 at
+  // load, so characters occupy Killer Bean proportions (~15% of screen height).
+  const WORLD_SCALE = 2;
+  for (const lvl of LEVELS) {
+    lvl.width *= WORLD_SCALE;
+    lvl.endX *= WORLD_SCALE;
+    lvl.spawn = { x: lvl.spawn.x * WORLD_SCALE, y: lvl.spawn.y * WORLD_SCALE };
+    lvl.platforms = lvl.platforms.map((p) => ({ x: p.x * WORLD_SCALE, y: p.y * WORLD_SCALE, w: p.w * WORLD_SCALE, h: p.h * WORLD_SCALE }));
+    lvl.enemies = lvl.enemies.map((e) => ({ ...e, x: e.x * WORLD_SCALE, y: e.y * WORLD_SCALE, patrol: e.patrol ? e.patrol.map((v) => v * WORLD_SCALE) : undefined }));
+    lvl.pickups = lvl.pickups.map((p) => ({ ...p, x: p.x * WORLD_SCALE, y: p.y * WORLD_SCALE }));
+  }
+
   // ---------- game state ----------
   let mode = 'title'; // title | levelselect | playing | paused | complete | dead
   let levelIndex = 0;
@@ -279,15 +291,15 @@
       flash: 0, telegraph: 0, fireCooldown: 1 + Math.random(), walkCycle: Math.random() * 6
     };
     if (def.type === 'rat') {
-      return Object.assign(base, { w: 40, h: 30, hp: 2, speed: 70, chargeSpeed: 300, damage: 12 });
+      return Object.assign(base, { w: 80, h: 60, hp: 2, speed: 140, chargeSpeed: 600, damage: 12 });
     }
     if (def.type === 'crow') {
       return Object.assign(base, {
-        w: 42, h: 34, hp: 2, speed: 85, damage: 14,
+        w: 84, h: 68, hp: 2, speed: 170, damage: 14,
         homeY: def.y, state: 'patrol', diveVX: 0, diveVY: 0, bobT: Math.random() * 6
       });
     }
-    return Object.assign(base, { w: 46, h: 56, hp: 4, speed: 45, damage: 10, bulletDamage: 16 });
+    return Object.assign(base, { w: 92, h: 112, hp: 4, speed: 90, damage: 10, bulletDamage: 16 });
   }
 
   function loadLevel(index) {
@@ -341,10 +353,10 @@
   function spawnParticles(x, y, color, count, speed = 180) {
     for (let i = 0; i < count; i++) {
       const angle = Math.random() * Math.PI * 2;
-      const v = speed * (0.4 + Math.random() * 0.8);
+      const v = speed * 2 * (0.4 + Math.random() * 0.8);
       particles.push({
         x, y, vx: Math.cos(angle) * v, vy: Math.sin(angle) * v - 80,
-        life: 0.5 + Math.random() * 0.4, age: 0, color, size: 3 + Math.random() * 4
+        life: 0.5 + Math.random() * 0.4, age: 0, color, size: 6 + Math.random() * 8
       });
     }
   }
@@ -354,8 +366,8 @@
     if (player.invincible > 0 || player.dead) return;
     player.hp -= amount;
     player.invincible = 1.2;
-    player.vx = (player.x + player.w / 2 < fromX ? -1 : 1) * 260;
-    player.vy = -320;
+    player.vx = (player.x + player.w / 2 < fromX ? -1 : 1) * 520;
+    player.vy = -640;
     audio.hurt();
     spawnParticles(player.x + player.w / 2, player.y + 20, '#ff2a4b', 10);
     if (player.hp <= 0) {
@@ -413,7 +425,7 @@
 
     // world bounds
     player.x = Math.max(0, Math.min(level.width - player.w, player.x));
-    if (player.y > LOGICAL_H + 200) damagePlayer(999, player.x); // fell out of world
+    if (player.y > 1600) damagePlayer(999, player.x); // fell out of world
 
     if (player.invincible > 0) player.invincible -= dt;
 
@@ -421,12 +433,12 @@
     player.fireCooldown -= dt;
     if (input.shoot && player.fireCooldown <= 0 && !player.dead) {
       player.fireCooldown = 1 / weapon.rate;
-      const bx = player.facing > 0 ? player.x + player.w - 4 : player.x + 4 - 22;
-      const by = player.y + 20;
+      const bx = player.facing > 0 ? player.x + player.w - 8 : player.x + 8 - 44;
+      const by = player.y + 40;
       for (let s = 0; s < weapon.spread; s++) {
         bullets.push({
-          x: bx, y: by + (s - (weapon.spread - 1) / 2) * 12,
-          w: 16, h: 12, vx: weapon.speed * player.facing, damage: weapon.damage,
+          x: bx, y: by + (s - (weapon.spread - 1) / 2) * 24,
+          w: 32, h: 24, vx: weapon.speed * player.facing, damage: weapon.damage,
           weapon: save.equipped, spin: 0,
           pierce: Boolean(weapon.pierce), blast: weapon.blast || 0,
           size: weapon.size || 1, tint: weapon.tint || null, hitSet: null
@@ -438,7 +450,7 @@
 
   // ---------- enemy update ----------
   function enemyOnSameBand(e) {
-    return Math.abs((e.y + e.h) - (player.y + player.h)) < 130;
+    return Math.abs((e.y + e.h) - (player.y + player.h)) < 260;
   }
 
   function updateEnemy(e, dt) {
@@ -458,23 +470,23 @@
         if (e.x + e.w > e.patrol[1]) e.dir = -1;
         e.y = e.homeY + Math.sin(e.bobT * 2.2) * 10;
         // spot the player: dive if roughly below/ahead and not too far
-        if (!player.dead && Math.abs(dx) < 340 && player.y > e.y + 60) {
+        if (!player.dead && Math.abs(dx) < 680 && player.y > e.y + 120) {
           e.state = 'dive';
           const dist = Math.max(60, Math.abs(dx));
-          e.diveVX = (dx / dist) * 230;
-          e.diveVY = 300;
+          e.diveVX = (dx / dist) * 460;
+          e.diveVY = 600;
           audio.blip(700, 0.15, 'square', 0.05, 300);
         }
       } else if (e.state === 'dive') {
         e.vx = e.diveVX;
         e.y += e.diveVY * dt;
         e.x += 0; // horizontal applied via vx below
-        if (e.y > 560 || e.y + e.h >= player.y && Math.abs(dx) < 60) {
+        if (e.y > 1120 || e.y + e.h >= player.y && Math.abs(dx) < 120) {
           e.state = 'return';
         }
       } else { // return to home height
         e.vx = e.dir * e.speed * 0.7;
-        e.y -= 170 * dt;
+        e.y -= 340 * dt;
         if (e.y <= e.homeY) {
           e.y = e.homeY;
           e.state = 'patrol';
@@ -489,7 +501,7 @@
     }
 
     if (e.type === 'rat') {
-      const playerNear = Math.abs(dx) < 300 && enemyOnSameBand(e) && !player.dead;
+      const playerNear = Math.abs(dx) < 600 && enemyOnSameBand(e) && !player.dead;
       if (playerNear) {
         e.vx = Math.sign(dx) * e.chargeSpeed;
       } else {
@@ -499,7 +511,7 @@
       }
     } else {
       // fox soldier: slow patrol, stops to shoot
-      const inRange = Math.abs(dx) < 520 && enemyOnSameBand(e) && !player.dead;
+      const inRange = Math.abs(dx) < 900 && enemyOnSameBand(e) && !player.dead;
       if (inRange) {
         e.vx = 0;
         e.dir = dx > 0 ? 1 : -1;
@@ -519,8 +531,8 @@
           // fire slow readable orb horizontally toward the player's side
           const dir = dx > 0 ? 1 : -1;
           enemyBullets.push({
-            x: eCX + dir * 20 - 8, y: e.y + 18, w: 16, h: 16,
-            vx: dir * 175, vy: 0, damage: e.bulletDamage, glow: 0
+            x: eCX + dir * 40 - 16, y: e.y + 36, w: 32, h: 32,
+            vx: dir * 350, vy: 0, damage: e.bulletDamage, glow: 0
           });
           audio.blip(240, 0.12, 'square', 0.05, -80);
         }
@@ -530,7 +542,7 @@
     e.vy += GRAVITY * dt;
     e.vy = Math.min(e.vy, 1100);
     moveWithCollisions(e, dt);
-    if (e.y > LOGICAL_H + 200) { e.dead = true; kills++; }
+    if (e.y > 1600) { e.dead = true; kills++; }
 
     // contact damage
     if (!player.dead && overlaps(player, e)) {
@@ -627,7 +639,7 @@
     for (const p of pickups) {
       if (p.taken) continue;
       p.bob += dt * 3;
-      const box = { x: p.x, y: p.y, w: 22, h: 22 };
+      const box = { x: p.x, y: p.y, w: 44, h: 44 };
       if (!player.dead && overlaps(player, box)) {
         p.taken = true;
         audio.pickup();
@@ -648,7 +660,7 @@
       p.age += dt;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      p.vy += 900 * dt;
+      p.vy += 1800 * dt;
     }
     particles = particles.filter((p) => p.age < p.life);
   }
@@ -657,10 +669,11 @@
   function updateCamera(dt) {
     const target = player.x + player.w / 2 - viewW * 0.42;
     camX += (target - camX) * Math.min(1, dt * 6);
-    camX = Math.max(0, Math.min(level.width - viewW, camX));
-    const targetY = Math.max(0, Math.min(0, player.y - 420)); // mostly fixed at 0 for ground levels
-    camY += (targetY - camY) * Math.min(1, dt * 4);
-    if (camY > 0) camY = 0;
+    camX = Math.max(0, Math.min(Math.max(0, level.width - viewW), camX));
+    // vertical follow: bias slightly below the player so more sky stays visible
+    const groundBottom = 1440;
+    const targetY = Math.max(0, Math.min(Math.max(0, groundBottom - LOGICAL_H), player.y - LOGICAL_H * 0.52));
+    camY += (targetY - camY) * Math.min(1, dt * 5);
   }
 
   // ---------- rendering ----------
@@ -703,11 +716,59 @@
     for (const p of level.platforms) {
       const sx = p.x - camX;
       if (sx + p.w < -50 || sx > viewW + 50) continue;
-      const isGround = p.h >= 60;
-      ctx.fillStyle = isGround ? level.groundColor : '#9a6a3a';
-      ctx.fillRect(sx, p.y - camY, p.w, p.h);
-      ctx.fillStyle = isGround ? level.grassColor : '#c89a5e';
-      ctx.fillRect(sx, p.y - camY, p.w, isGround ? 14 : 7);
+      const isGround = p.h >= 120;
+      const py = p.y - camY;
+      if (isGround) {
+        const dg = ctx.createLinearGradient(0, py, 0, py + p.h);
+        dg.addColorStop(0, level.groundColor);
+        dg.addColorStop(1, '#5c3a1a');
+        ctx.fillStyle = dg;
+        ctx.fillRect(sx, py, p.w, p.h);
+        ctx.fillStyle = 'rgba(0,0,0,0.15)';
+        for (let wx = Math.floor(p.x / 90) * 90; wx < p.x + p.w; wx += 90) {
+          const dx = wx - camX + ((wx * 7) % 31);
+          const dy = py + 40 + ((wx * 13) % 60);
+          if (dx > sx - 10 && dx < sx + p.w) ctx.fillRect(dx, dy, 8, 5);
+        }
+        ctx.fillStyle = level.grassColor;
+        ctx.fillRect(sx, py, p.w, 28);
+        ctx.fillStyle = 'rgba(255,255,255,0.22)';
+        ctx.fillRect(sx, py, p.w, 7);
+        ctx.fillStyle = level.grassColor;
+        for (let wx = Math.floor(p.x / 130) * 130; wx < p.x + p.w; wx += 130) {
+          const tx = wx - camX + 30;
+          if (tx < sx - 10 || tx > sx + p.w - 10) continue;
+          ctx.beginPath();
+          ctx.moveTo(tx, py);
+          ctx.lineTo(tx + 7, py - 18);
+          ctx.lineTo(tx + 13, py);
+          ctx.closePath();
+          ctx.fill();
+        }
+      } else {
+        const wg = ctx.createLinearGradient(0, py, 0, py + p.h);
+        wg.addColorStop(0, '#c89a5e');
+        wg.addColorStop(0.35, '#a8763e');
+        wg.addColorStop(1, '#7a5228');
+        ctx.fillStyle = wg;
+        ctx.fillRect(sx, py, p.w, p.h);
+        ctx.fillStyle = 'rgba(255,255,255,0.28)';
+        ctx.fillRect(sx, py, p.w, 5);
+        ctx.fillStyle = 'rgba(0,0,0,0.3)';
+        ctx.fillRect(sx, py + p.h - 5, p.w, 5);
+        ctx.strokeStyle = 'rgba(0,0,0,0.25)';
+        ctx.lineWidth = 3;
+        for (let wx = Math.ceil(p.x / 96) * 96; wx < p.x + p.w; wx += 96) {
+          const lx = wx - camX;
+          ctx.beginPath();
+          ctx.moveTo(lx, py + 3);
+          ctx.lineTo(lx, py + p.h - 3);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = 'rgba(30,27,46,0.5)';
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(sx, py, p.w, p.h);
+      }
     }
   }
 
@@ -719,17 +780,18 @@
     const f = player.facing;
     ctx.save();
     ctx.translate(cx, cy);
-    ctx.scale(f, 1);
+    ctx.scale(f * 2, 2);
+    const H = player.h / 2;
 
     const legSwing = player.grounded && Math.abs(player.vx) > 20 ? Math.sin(player.walkCycle) * 5 : 0;
     // legs
     ctx.strokeStyle = '#ff8c00';
     ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.moveTo(-6, player.h - 12);
-    ctx.lineTo(-6 + legSwing, player.h);
-    ctx.moveTo(6, player.h - 12);
-    ctx.lineTo(6 - legSwing, player.h);
+    ctx.moveTo(-6, H - 12);
+    ctx.lineTo(-6 + legSwing, H);
+    ctx.moveTo(6, H - 12);
+    ctx.lineTo(6 - legSwing, H);
     ctx.stroke();
 
     // body
@@ -737,7 +799,7 @@
     ctx.strokeStyle = '#1e1b2e';
     ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.ellipse(0, player.h / 2 + 2, 20, 24, -0.12, 0, Math.PI * 2);
+    ctx.ellipse(0, H / 2 + 2, 20, 24, -0.12, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
@@ -745,7 +807,7 @@
     const flap = player.grounded ? 0 : Math.sin(elapsed * 26) * 0.5;
     ctx.fillStyle = '#f0e2c8';
     ctx.beginPath();
-    ctx.ellipse(-6, player.h / 2 + 4, 12, 9, -0.5 - flap, 0, Math.PI * 2);
+    ctx.ellipse(-6, H / 2 + 4, 12, 9, -0.5 - flap, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
@@ -782,13 +844,62 @@
     ctx.lineTo(19, 2.5);
     ctx.stroke();
 
-    // the gun — held forward
-    ctx.fillStyle = '#4a4a58';
-    ctx.fillRect(14, 16, 26, 8);
-    ctx.fillStyle = '#32323e';
-    ctx.fillRect(34, 14, 10, 6);
-    ctx.fillStyle = '#6b4a2e';
-    ctx.fillRect(16, 24, 7, 9);
+    // futuristic energy SMG — angular gunmetal body, glowing plasma core
+    const weaponDef = WEAPONS[save.equipped] || WEAPONS.egg;
+    const glowColor = { egg: '#37e0ff', kernel: '#ffd91a', scrambler: '#7cff6b', hardboiled: '#ff9a3d', golden: '#ffbf00' }[save.equipped] || '#37e0ff';
+    const firing = player.fireCooldown > 0;
+    // rear stock
+    ctx.fillStyle = '#23232e';
+    ctx.beginPath();
+    ctx.moveTo(10, 14);
+    ctx.lineTo(22, 15);
+    ctx.lineTo(22, 26);
+    ctx.lineTo(11, 27);
+    ctx.closePath();
+    ctx.fill();
+    // main angular body
+    const bodyGrad = ctx.createLinearGradient(20, 14, 20, 28);
+    bodyGrad.addColorStop(0, '#5a5a70');
+    bodyGrad.addColorStop(0.5, '#3a3a4c');
+    bodyGrad.addColorStop(1, '#26262f');
+    ctx.fillStyle = bodyGrad;
+    ctx.beginPath();
+    ctx.moveTo(20, 13);
+    ctx.lineTo(42, 13);
+    ctx.lineTo(46, 17);
+    ctx.lineTo(44, 25);
+    ctx.lineTo(24, 26);
+    ctx.lineTo(20, 21);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#15151d';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    // barrel shroud
+    ctx.fillStyle = '#2e2e3a';
+    ctx.fillRect(44, 15, 12, 8);
+    ctx.fillStyle = '#1c1c26';
+    ctx.fillRect(54, 16.5, 5, 5);
+    // glowing plasma core
+    ctx.fillStyle = glowColor;
+    ctx.globalAlpha = firing ? 1 : 0.75 + Math.sin(elapsed * 5) * 0.15;
+    ctx.beginPath();
+    ctx.roundRect(26, 16.5, 12, 6, 2);
+    ctx.fill();
+    // emitter tip glow
+    ctx.beginPath();
+    ctx.arc(58, 19, firing ? 4.5 : 2.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    // grip
+    ctx.fillStyle = '#2a2a36';
+    ctx.beginPath();
+    ctx.moveTo(24, 26);
+    ctx.lineTo(30, 26);
+    ctx.lineTo(28, 34);
+    ctx.lineTo(23, 34);
+    ctx.closePath();
+    ctx.fill();
 
     ctx.restore();
   }
@@ -797,9 +908,10 @@
     if (e.dead) return;
     const cx = e.x - camX + e.w / 2;
     const cy = e.y - camY;
+    e = Object.assign({}, e, { w: e.w / 2, h: e.h / 2 });
     ctx.save();
     ctx.translate(cx, cy);
-    ctx.scale(e.dir, 1);
+    ctx.scale(e.dir * 2, 2);
     // tail
     ctx.strokeStyle = '#c8a0a0';
     ctx.lineWidth = 3;
@@ -835,11 +947,12 @@
     if (e.dead) return;
     const cx = e.x - camX + e.w / 2;
     const cy = e.y - camY;
+    e = Object.assign({}, e, { w: e.w / 2, h: e.h / 2 });
     const flash = e.flash > 0;
     const telegraphing = e.telegraph > 0;
     ctx.save();
     ctx.translate(cx, cy);
-    ctx.scale(e.dir, 1);
+    ctx.scale(e.dir * 2, 2);
 
     // body
     ctx.fillStyle = flash ? '#ffffff' : '#ff8c3a';
@@ -903,7 +1016,7 @@
     const flap = Math.sin(e.bobT * 14) * 0.55;
     ctx.save();
     ctx.translate(cx, cy + e.h / 2);
-    ctx.scale(faceDir, 1);
+    ctx.scale(faceDir * 2, 2);
     // wings
     ctx.fillStyle = e.flash > 0 ? '#ffffff' : '#2e2e3e';
     ctx.strokeStyle = '#1e1b2e';
@@ -942,7 +1055,7 @@
       const sx = b.x - camX;
       const sy = b.y - camY;
       ctx.save();
-      ctx.translate(sx + 8, sy + 6);
+      ctx.translate(sx + 16, sy + 12);
       ctx.rotate(Math.sin(b.spin) * 0.4);
       if (b.tint === '#ffbf00') {
         ctx.fillStyle = 'rgba(255, 191, 0, 0.3)';
@@ -954,7 +1067,7 @@
       ctx.strokeStyle = '#c8b88e';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.ellipse(0, 0, 8 * (b.size || 1), 5.5 * (b.size || 1), 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 0, 15 * (b.size || 1), 10.5 * (b.size || 1), 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.restore();
@@ -964,18 +1077,18 @@
       const sy = b.y - camY;
       const pulse = 1 + Math.sin(b.glow) * 0.15;
       ctx.save();
-      ctx.translate(sx + 8, sy + 8);
+      ctx.translate(sx + 16, sy + 16);
       ctx.fillStyle = 'rgba(255, 60, 40, 0.35)';
       ctx.beginPath();
-      ctx.arc(0, 0, 12 * pulse, 0, Math.PI * 2);
+      ctx.arc(0, 0, 24 * pulse, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#ff4030';
       ctx.beginPath();
-      ctx.arc(0, 0, 6 * pulse, 0, Math.PI * 2);
+      ctx.arc(0, 0, 12 * pulse, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#ffd0c8';
       ctx.beginPath();
-      ctx.arc(-1.5, -1.5, 2.2, 0, Math.PI * 2);
+      ctx.arc(-3, -3, 4.4, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
@@ -988,19 +1101,17 @@
       const sx = p.x - camX;
       const sy = p.y - camY + bobY;
       if (sx < -40 || sx > viewW + 40) continue;
+      ctx.save();
+      ctx.translate(sx + 22, sy + 22);
+      ctx.scale(2, 2);
       if (p.type === 'heart') {
         ctx.fillStyle = '#ff2a4b';
-        ctx.save();
-        ctx.translate(sx + 11, sy + 11);
         ctx.beginPath();
         ctx.moveTo(0, 8);
         ctx.bezierCurveTo(-12, -2, -7, -10, 0, -4);
         ctx.bezierCurveTo(7, -10, 12, -2, 0, 8);
         ctx.fill();
-        ctx.restore();
       } else {
-        ctx.save();
-        ctx.translate(sx + 11, sy + 11);
         ctx.rotate(0.3);
         ctx.fillStyle = '#ffd91a';
         ctx.strokeStyle = '#c89500';
@@ -1013,8 +1124,8 @@
         ctx.beginPath();
         ctx.ellipse(-5, 6, 3, 7, 0.5, 0, Math.PI * 2);
         ctx.fill();
-        ctx.restore();
       }
+      ctx.restore();
     }
   }
 
@@ -1030,21 +1141,27 @@
 
   function drawEndFlag() {
     const sx = level.endX - camX;
-    if (sx < -60 || sx > viewW + 60) return;
-    // coop exit: small red barn door
+    if (sx < -120 || sx > viewW + 120) return;
+    // coop exit: red barn door sitting on the ground
+    const gy = 1240 - camY;
     ctx.fillStyle = '#c2173a';
-    ctx.fillRect(sx - 20, 520 - camY, 80, 100);
+    ctx.fillRect(sx - 40, gy - 200, 160, 200);
     ctx.fillStyle = '#8a0e26';
     ctx.beginPath();
-    ctx.moveTo(sx - 28, 520 - camY);
-    ctx.lineTo(sx + 20, 480 - camY);
-    ctx.lineTo(sx + 68, 520 - camY);
+    ctx.moveTo(sx - 56, gy - 200);
+    ctx.lineTo(sx + 40, gy - 280);
+    ctx.lineTo(sx + 136, gy - 200);
     ctx.closePath();
     ctx.fill();
+    ctx.strokeStyle = '#6b0a1c';
+    ctx.lineWidth = 5;
+    ctx.strokeRect(sx - 40, gy - 200, 160, 200);
+    ctx.fillStyle = '#5c5c6e';
+    ctx.fillRect(sx + 8, gy - 110, 64, 110);
     ctx.fillStyle = '#ffd91a';
-    ctx.font = '900 15px system-ui';
+    ctx.font = '900 30px system-ui';
     ctx.textAlign = 'center';
-    ctx.fillText('COOP', sx + 20, 575 - camY);
+    ctx.fillText('COOP', sx + 40, gy - 140);
   }
 
   function render() {
@@ -1101,7 +1218,7 @@
     el.classList.toggle('visible', visible);
   }
   function clearOverlays() {
-    for (const el of [ui.titleOverlay, ui.levelSelectOverlay, ui.pauseOverlay, ui.completeOverlay, ui.deadOverlay]) {
+    for (const el of [ui.titleOverlay, ui.levelSelectOverlay, ui.pauseOverlay, ui.completeOverlay, ui.deadOverlay, armoryOverlay]) {
       setOverlay(el, false);
     }
   }
