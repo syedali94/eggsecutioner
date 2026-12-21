@@ -1,7 +1,7 @@
 'use strict';
 // Eggsecutioner — 2D action platformer. Canvas engine, no dependencies.
 (() => {
-  const GAME_VERSION = '0.8.0';
+  const GAME_VERSION = '0.9.0';
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
 
@@ -782,9 +782,9 @@
         for (const e of enemies) {
           if (e.dead) continue;
           const edx = (e.x + e.w / 2) - (player.x + player.w / 2);
-          if (Math.sign(edx) !== player.facing || Math.abs(edx) > 780 || Math.abs(edx) < 40) continue;
+          if (Math.sign(edx) !== player.facing || Math.abs(edx) > 620 || Math.abs(edx) < 40) continue;
           const edy = (e.y + e.h * 0.55) - (by + 12);
-          if (Math.abs(edy) > 420) continue;
+          if (Math.abs(edy) > 320) continue;
           if (Math.abs(edx) < bestD) {
             bestD = Math.abs(edx);
             bestT = Math.abs(edx) / weapon.speed;
@@ -796,7 +796,7 @@
         }
         if (bestD < 1e9) {
           assistVy = bestEdy / Math.max(bestT, 0.06);
-          const cap = weapon.speed * 0.72;
+          const cap = weapon.speed * 0.55;
           assistVy = Math.max(-cap, Math.min(cap, assistVy));
         }
       }
@@ -1124,6 +1124,16 @@
       e.dead = true;
       e.telegraph = 0;
       kills++;
+      if (level && !endless.active && kills === level.killTarget) {
+        // the exact moment the coop unlocks should feel like progress
+        const toast = document.getElementById('coopToast');
+        if (toast) {
+          toast.classList.remove('show');
+          void toast.offsetWidth; // restart the animation
+          toast.classList.add('show');
+        }
+        audio.pickup();
+      }
       // combo chain: kills within 4s of each other build a multiplier
       combo = comboT > 0 ? combo + 1 : 1;
       comboT = 4;
@@ -1759,6 +1769,16 @@
 
   function updateHud() {
     ui.killCount.textContent = kills;
+    // hp bar mirrors the number; flashes under 30 so damage reads mid-fight
+    const hpFrac = Math.max(0, Math.min(1, (player ? player.hp : 100) / 100));
+    const fill = document.getElementById('hpBarFill');
+    if (fill) {
+      fill.style.width = (hpFrac * 100) + '%';
+      fill.classList.toggle('low', hpFrac > 0 && hpFrac < 0.3);
+    }
+    // kill counter flashes green once the coop target is met
+    const killStat = document.getElementById('killStat');
+    if (killStat && level) killStat.classList.toggle('target-met', kills >= level.killTarget);
     ui.killTarget.textContent = level ? level.killTarget : 0;
     ui.healthValue.textContent = Math.max(0, Math.round(player ? player.hp : 100));
     ui.cornCount.textContent = save.corn;
@@ -1795,8 +1815,9 @@
       const locked = i + 1 > save.unlockedLevel || lvl.locked;
       tile.className = 'level-tile' + (locked ? ' locked' : '');
       const stars = save.stars[i] || 0;
+      const prevName = i > 0 ? LEVELS[i - 1].name : '';
       tile.innerHTML = locked
-        ? `<span>&#128274;</span><span class="level-name">${lvl.name}</span>`
+        ? `<span>&#128274;</span><span class="level-name">${lvl.name}</span><span class="unlock-hint">Clear ${prevName}</span>`
         : `<span>${i + 1}</span><span class="stars">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</span><span class="level-name">${lvl.name}</span>`;
       if (!locked) {
         tile.addEventListener('click', () => { audio.ensure(); startLevel(i); });
@@ -1882,6 +1903,31 @@
       // worth leaderboard-ing: offer the name prompt once per death
       nameRow.style.display = '';
     }
+  }
+
+  // leaderboard trophy on level select
+  const trophyBtn = document.getElementById('lbTrophyButton');
+  if (trophyBtn) {
+    trophyBtn.addEventListener('click', () => {
+      const panel = document.getElementById('lbPanel');
+      const rowsEl = document.getElementById('lbPanelRows');
+      if (!panel) return;
+      const showing = panel.style.display !== 'none';
+      panel.style.display = showing ? 'none' : '';
+      if (!showing && window.__eggCloud && window.__eggCloud.configured) {
+        rowsEl.innerHTML = '<div style="opacity:0.6;">loading…</div>';
+        window.__eggCloud.fetchLeaderboard(10).then((rows) => {
+          if (!rows || !rows.length) { rowsEl.innerHTML = '<div style="opacity:0.6;">no scores yet — be the first!</div>'; return; }
+          rowsEl.innerHTML = rows.map((r, i) =>
+            `<div>${i + 1}. ${r.name.replace(/[<>&]/g, '')} — wave ${r.wave} (${r.kills} kills)</div>`
+          ).join('');
+        });
+      } else if (!showing) {
+        rowsEl.innerHTML = '<div style="opacity:0.6;">leaderboard unavailable offline</div>';
+      }
+    });
+    const closeBtn = document.getElementById('lbPanelClose');
+    if (closeBtn) closeBtn.addEventListener('click', () => { document.getElementById('lbPanel').style.display = 'none'; });
   }
 
   const lbNameButton = document.getElementById('lbNameButton');
@@ -2036,7 +2082,7 @@
   function drawCoopLockedHint() {
     if (!level || kills >= level.killTarget) return;
     if (player.x + player.w < level.endX - 500) return;
-    const sx = level.endX - camX + 40;
+    const sx = Math.min(level.endX - camX + 40, viewW - 270);
     const gy = 1240 - camY - 300 + Math.sin(elapsed * 3) * 8;
     ctx.save();
     ctx.font = '800 30px system-ui';
@@ -2047,15 +2093,26 @@
     ctx.fill();
     ctx.fillStyle = '#ffed4a';
     ctx.fillText(`Eliminate all enemies! ${kills}/${level.killTarget}`, sx, gy);
+    // backtrack indicator: most missed enemies are behind a run-right player —
+    // without this, hitting the locked coop means confused wandering
+    const behind = enemies.filter((e) => !e.dead && e.x + e.w < player.x - 60).length;
+    if (behind > 0) {
+      const pulse = 0.7 + Math.sin(elapsed * 5) * 0.3;
+      ctx.font = '800 26px system-ui';
+      ctx.fillStyle = `rgba(255, 217, 26, ${pulse})`;
+      ctx.fillText(`◀ ${behind} behind you`, sx, gy + 38);
+    }
     ctx.restore();
   }
 
   function togglePause() {
     if (mode === 'playing') {
       mode = 'paused';
+      document.body.classList.add('paused');
       setOverlay(ui.pauseOverlay, true);
     } else if (mode === 'paused') {
       mode = 'playing';
+      document.body.classList.remove('paused');
       setOverlay(ui.pauseOverlay, false);
     }
   }
@@ -2066,7 +2123,7 @@
   const armoryCornEl = document.getElementById('armoryCorn');
 
   function renderArmory() {
-    armoryCornEl.textContent = save.corn;
+    armoryCornEl.innerHTML = `<img class="hud-img" src="assets/frames/prop0.png" alt="" style="width:22px;height:22px;vertical-align:-5px;margin-right:3px;" />` + save.corn;
     weaponListEl.innerHTML = '';
     for (const [key, w] of Object.entries(WEAPONS)) {
       const owned = save.weapons.includes(key);
@@ -2075,7 +2132,12 @@
       row.className = 'weapon-row' + (equipped ? ' equipped' : '');
       const info = document.createElement('div');
       info.style.flex = '1';
-      info.innerHTML = `<div class="w-name">${w.fullName}</div><div class="w-desc">${w.desc}</div>`;
+      const dps = (w.rate * w.damage * w.spread).toFixed(1);
+      const dpsFrac = Math.min(1, (w.rate * w.damage * w.spread) / 10.8);
+      info.innerHTML = `<div class="w-name">${w.fullName}</div><div class="w-desc">${w.desc}</div>` +
+        `<div class="w-stats"><span class="w-stat">DMG ${w.damage}</span><span class="w-stat">RATE ${w.rate}/s</span>` +
+        (w.spread > 1 ? `<span class="w-stat">×${w.spread} SHOT</span>` : '') +
+        `<div class="w-dpsbar"><div class="w-dpsfill" style="width:${Math.round(dpsFrac * 100)}%"></div></div><span class="w-stat">${dps}</span></div>`;
       const btn = document.createElement('button');
       btn.className = 'w-action' + (owned ? ' owned' : '');
       if (equipped) {
@@ -2101,6 +2163,11 @@
           renderArmory();
         });
       }
+      const icon = document.createElement('img');
+      icon.className = 'w-icon';
+      icon.src = 'assets/frames/prop6.png';
+      icon.alt = '';
+      row.appendChild(icon);
       row.appendChild(info);
       row.appendChild(btn);
       weaponListEl.appendChild(row);
@@ -2179,9 +2246,22 @@
   const muteButton = document.getElementById('muteButton');
   function syncMuteLabel() { muteButton.textContent = audio.muted ? 'Sound: Off' : 'Sound: On'; }
   syncMuteLabel();
+  const titleMute = document.getElementById('titleMuteButton');
+  function syncTitleMute() { if (titleMute) titleMute.innerHTML = audio.muted ? '&#128263;' : '&#128266;'; }
+  if (titleMute) {
+    titleMute.addEventListener('click', () => {
+      audio.ensure();
+      audio.muted = !audio.muted;
+      localStorage.setItem('eggsecutioner-muted', audio.muted ? '1' : '0');
+      syncMuteLabel();
+      syncTitleMute();
+    });
+    syncTitleMute();
+  }
   muteButton.addEventListener('click', () => {
     audio.muted = !audio.muted;
     localStorage.setItem('eggsecutioner-muted', audio.muted ? '1' : '0');
+    syncTitleMute();
     syncMuteLabel();
   });
   document.getElementById('restartButton').addEventListener('click', () => startLevel(levelIndex));

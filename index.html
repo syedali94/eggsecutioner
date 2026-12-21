@@ -12,7 +12,10 @@
   <meta property="og:type" content="website" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cellipse cx='30' cy='36' rx='20' ry='22' fill='%23fff8ea'/%3E%3Ccircle cx='40' cy='18' r='12' fill='%23fff8ea'/%3E%3Cpath d='M34 6c3-7 7-7 9 0 4-5 8-2 7 4l-19 2c-3-4-2-7 3-6z' fill='%23ff2a4b'/%3E%3Cpath d='M50 16l12 4-12 5z' fill='%23ff8c00'/%3E%3Ccircle cx='43' cy='15' r='2.8' fill='%231e1b2e'/%3E%3Crect x='40' y='30' width='24' height='7' fill='%234a4a58'/%3E%3C/svg%3E" />
   <title>Eggsecutioner</title>
-  <link rel="stylesheet" href="./style.css?v=0.4.0" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&display=swap" />
+  <link rel="stylesheet" href="./style.css?v=0.9.0" />
   <link rel="manifest" href="manifest.json" />
   <link rel="apple-touch-icon" href="assets/icon-192.png" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -27,10 +30,10 @@
 
     <section id="hud" aria-label="Game status" hidden>
       <div class="hud-top-left">
-        <div id="weaponBadge" class="weapon-badge"><span id="weaponIcon">EGG</span></div>
-        <div class="hud-stat"><span class="hud-icon skull"></span><strong id="killCount">0</strong>/<span id="killTarget">0</span></div>
-        <div class="hud-stat"><span class="hud-icon heart"></span><strong id="healthValue">100</strong></div>
-        <div class="hud-stat corn-stat"><span class="hud-icon corn"></span><strong id="cornCount">0</strong></div>
+        <div id="weaponBadge" class="weapon-badge"><img class="wb-egg" src="assets/frames/prop6.png" alt="" /><span id="weaponIcon">EGG</span></div>
+        <div class="hud-stat" id="killStat"><img class="hud-img" src="assets/frames/rat-r0c0.png" alt="enemies" /><strong id="killCount">0</strong>/<span id="killTarget">0</span></div>
+        <div class="hud-stat hud-health"><img class="hud-img" src="assets/frames/prop2.png" alt="health" /><div class="hp-bar"><div id="hpBarFill" class="hp-fill"></div></div><strong id="healthValue">100</strong></div>
+        <div class="hud-stat corn-stat"><img class="hud-img" src="assets/frames/prop0.png" alt="corn" /><strong id="cornCount">0</strong></div>
       </div>
       <button id="pauseButton" class="round-button pause-button" type="button" aria-label="Pause">II</button>
     </section>
@@ -41,9 +44,9 @@
         <button id="touchRight" class="control-button arrow-button" type="button" aria-label="Move right">&gt;</button>
       </div>
       <div class="touch-right">
-        <button id="touchWeapon" class="control-button weapon-button" type="button" aria-label="Switch weapon">WPN</button>
-        <button id="touchShoot" class="control-button shoot-button" type="button" aria-label="Shoot">FIRE</button>
-        <button id="touchJump" class="control-button jump-button" type="button" aria-label="Jump">UP</button>
+        <button id="touchWeapon" class="control-button weapon-button" type="button" aria-label="Switch weapon"><span class="cb-icon">&#8646;</span><span class="cb-label">WPN</span></button>
+        <button id="touchShoot" class="control-button shoot-button" type="button" aria-label="Shoot"><img class="cb-egg" src="assets/frames/prop6.png" alt="" /><span class="cb-label">FIRE</span></button>
+        <button id="touchJump" class="control-button jump-button" type="button" aria-label="Jump"><span class="cb-icon">&#8679;</span><span class="cb-label">JUMP</span></button>
       </div>
     </section>
 
@@ -54,18 +57,28 @@
 
     <section id="titleOverlay" class="overlay visible">
       <div class="panel title-panel">
-        <img class="game-logo" src="./assets/logo-tight.png" alt="EGGSECUTIONER" />
+        <button id="titleMuteButton" class="round-button title-mute" type="button" aria-label="Toggle sound">&#128266;</button>
+        <div class="title-hero">
+          <img class="game-logo" src="./assets/logo-tight.png" alt="EGGSECUTIONER" />
+          <img class="title-chicken" src="assets/frames/chicken-r0c0.png" alt="The Eggsecutioner" />
+        </div>
         <p class="tagline">They scrambled the wrong chicken.</p>
         <button id="playButton" class="primary-button" type="button" disabled>Loading…</button>
-        <button id="introButton" class="link-button" type="button">Watch the story</button>
-        <p class="controls-hint" id="controlsHint">Arrows / AD to move &middot; Space to jump &times;2 &middot; X or K to shoot</p>
+        <button id="introButton" class="secondary-button" type="button">Watch the story</button>
+        <p class="controls-hint" id="controlsHint">&#9664;&#9654; move &middot; UP jump &times;2 &middot; FIRE shoot &middot; WPN swap</p>
+        <p class="title-version" id="versionBadge">v?</p>
       </div>
     </section>
 
     <section id="levelSelectOverlay" class="overlay">
       <div class="panel level-panel">
+        <button id="lbTrophyButton" class="round-button trophy-button" type="button" aria-label="Leaderboard">&#127942;</button>
         <h2>Select Level</h2>
         <div id="levelGrid" class="level-grid"></div>
+        <div id="lbPanel" class="lb-panel" style="display:none;">
+          <div class="lb-panel-head">COOP DEFENSE LEADERBOARD <button id="lbPanelClose" class="panel-close-inline" type="button">&#10005;</button></div>
+          <div id="lbPanelRows" class="lb-panel-rows"></div>
+        </div>
         <button id="armoryButton" class="primary-button" type="button">Armory</button>
         <button id="levelBackButton" class="secondary-button" type="button">Back</button>
       </div>
@@ -97,10 +110,12 @@
         <button id="armoryCloseX" class="panel-close" type="button" aria-label="Close">&#10005;</button>
         <h2>The Armory</h2>
         <p class="armory-corn">Corn: <strong id="armoryCorn">0</strong></p>
-        <div id="weaponList" class="weapon-list"></div>
+        <div class="armory-scroll"><div id="weaponList" class="weapon-list"></div><div class="armory-fade"></div></div>
         <button id="armoryBackButton" class="secondary-button" type="button">Back</button>
       </div>
     </section>
+
+    <div id="coopToast" class="coop-toast" aria-hidden="true">COOP OPEN!</div>
 
     <section id="deadOverlay" class="overlay">
       <div class="panel dead-panel">
@@ -117,11 +132,10 @@
     </section>
   </main>
 
-<div id="versionBadge" style="position:fixed;bottom:6px;left:50%;transform:translateX(-50%);font:600 12px system-ui;color:rgba(255,255,255,0.45);z-index:5;pointer-events:none;">v?</div>
-  <meta name="game-version" content="0.8.0" />
+<meta name="game-version" content="0.9.0" />
   <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
-  <script src="./cloud.js?v=0.8.0"></script>
-  <script src="./game.js?v=0.8.0"></script>
+  <script src="./cloud.js?v=0.9.0"></script>
+  <script src="./game.js?v=0.9.0"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
