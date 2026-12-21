@@ -534,5 +534,7 @@ h2 { margin: 0 0 10px; }
   font-size: 0.8rem;
   align-self: flex-start;
   margin-bottom: 46px;
-  background: linear-gradient(160deg, #8a6fe8, #4a2fa8);
+  /* translucent like the other touch buttons — opaque purple was covering
+     ground-level enemies approaching from the right */
+  background: linear-gradient(160deg, rgba(138, 111, 232, 0.55), rgba(74, 47, 168, 0.55));
 }

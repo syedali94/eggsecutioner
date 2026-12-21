@@ -1,7 +1,7 @@
 'use strict';
 // Eggsecutioner — 2D action platformer. Canvas engine, no dependencies.
 (() => {
-  const GAME_VERSION = '0.7.3';
+  const GAME_VERSION = '0.8.0';
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
 
@@ -51,23 +51,30 @@
   // wrapped-around left edge, so plain (unflipped) tiling has no seam — and no
   // mirrored symmetry either
   function bakeBgStrip(im) {
+    // offset-tile method: shift the image half a width so the tile EDGES come
+    // from the continuous middle of the source — seamless by construction.
+    // the original seam relocates to the tile center, where it is hidden by a
+    // narrow reversed-mirror dissolve: continuous at both ends, no hard line,
+    // and no full-tile mirror symmetry (the old artifact).
+    const W = im.width, H = im.height;
+    const half = Math.floor(W / 2);
     const strip = document.createElement('canvas');
-    const band = Math.round(im.width * 0.25);
-    strip.width = im.width;
-    strip.height = im.height;
+    strip.width = W;
+    strip.height = H;
     const c = strip.getContext('2d');
-    c.drawImage(im, 0, 0);
-    // crossfade the right-edge band toward wrapped left-edge content
-    const slices = 32;
+    const cx = W - half; // seam x in tile space
+    c.drawImage(im, half, 0, W - half, H, 0, 0, W - half, H);
+    c.drawImage(im, 0, 0, half, H, cx, 0, half, H);
+    const B = Math.round(W * 0.18);
+    const slices = 48;
     for (let i = 0; i < slices; i++) {
-      const t = i / slices; // 0 at band start -> 1 at the extreme edge
-      const colW = Math.ceil(band / slices) + 1;
-      const x = im.width - band + (i / slices) * band;
-      // source: the matching wrapped column from the image's left side
-      const srcX = ((i / slices) * band) % im.width;
+      const frac = i / slices;
+      const colW = Math.ceil(B / slices) + 1;
+      const destX = cx - B + frac * B;
+      const srcX = Math.max(0, (1 - frac) * B - colW);
       c.save();
-      c.globalAlpha = t * 0.85;
-      c.drawImage(im, srcX, 0, colW, im.height, x, 0, colW, im.height);
+      c.globalAlpha = frac * frac; // ease in: most blending happens near the seam
+      c.drawImage(im, srcX, 0, colW, H, destX, 0, colW, H);
       c.restore();
     }
     return strip;
@@ -498,12 +505,15 @@
   };
   for (const [li, xs] of Object.entries(HAY_BALES)) {
     const lvl = LEVELS[li];
-    for (const x of xs) {
+    xs.forEach((x, xi) => {
       // skip if the spot falls in a ground gap
       const onGround = lvl.platforms.some((p) => p.h >= 120 && x > p.x + 60 && x + 190 < p.x + p.w - 60);
-      if (!onGround) continue;
-      lvl.platforms.push({ x, y: GROUND_TOP - 140, w: 190, h: 140, decor: 'hay' });
-    }
+      if (!onGround) return;
+      // the very first bale in level 1 is half-height: a teaching hop that can't
+      // wall a running player who hasn't learned jump timing yet
+      const h = (+li === 0 && xi === 0) ? 70 : 140;
+      lvl.platforms.push({ x, y: GROUND_TOP - h, w: 190, h, decor: 'hay' });
+    });
   }
 
   // ---------- game state ----------
@@ -758,7 +768,7 @@
     // shooting — flat horizontal, KB style
     player.fireCooldown -= dt;
     if (input.shootEdgeT > 0) input.shootEdgeT -= dt;
-    if (input.shootEdgeT > 0 && player.fireCooldown <= 0 && !player.dead) {
+    if ((input.shoot || input.shootEdgeT > 0) && player.fireCooldown <= 0 && !player.dead) {
       input.shootEdgeT = 0;
       player.fireCooldown = 1 / weapon.rate;
       const bx = player.facing > 0 ? player.x + player.w - 8 : player.x + 8 - 44;
@@ -772,9 +782,9 @@
         for (const e of enemies) {
           if (e.dead) continue;
           const edx = (e.x + e.w / 2) - (player.x + player.w / 2);
-          if (Math.sign(edx) !== player.facing || Math.abs(edx) > 660 || Math.abs(edx) < 40) continue;
+          if (Math.sign(edx) !== player.facing || Math.abs(edx) > 780 || Math.abs(edx) < 40) continue;
           const edy = (e.y + e.h * 0.55) - (by + 12);
-          if (Math.abs(edy) > 240) continue;
+          if (Math.abs(edy) > 420) continue;
           if (Math.abs(edx) < bestD) {
             bestD = Math.abs(edx);
             bestT = Math.abs(edx) / weapon.speed;
@@ -786,7 +796,7 @@
         }
         if (bestD < 1e9) {
           assistVy = bestEdy / Math.max(bestT, 0.06);
-          const cap = weapon.speed * 0.45;
+          const cap = weapon.speed * 0.72;
           assistVy = Math.max(-cap, Math.min(cap, assistVy));
         }
       }
@@ -1269,7 +1279,10 @@
     camX = Math.max(0, Math.min(Math.max(0, level.width - viewW), camX));
     // vertical follow: bias slightly below the player so more sky stays visible
     const groundBottom = 1440;
-    const targetY = Math.max(0, Math.min(Math.max(0, groundBottom - LOGICAL_H), player.y - LOGICAL_H * 0.52));
+    // bias upward: ground-level play used to pin camY at max, leaving the
+    // bottom ~28% of the screen as empty dirt. 640 shows enough pit depth
+    // to read falls while keeping the playfield dominant.
+    const targetY = Math.max(0, Math.min(640, player.y - LOGICAL_H * 0.52));
     camY += (targetY - camY) * Math.min(1, dt * 5);
   }
 
@@ -1941,8 +1954,13 @@
         type, x, y: isAir ? 500 : 900,
         patrol: [Math.max(40, x - 260), Math.min(W - 40, x + 260)]
       });
-      // waves harden as they go — this is the difficulty curve of the mode
-      if (type !== 'boss') e.hp = Math.ceil(e.hp * (1 + (endless.wave - 1) * 0.12));
+      // waves harden as they go — HP compounding flattens after wave 10 so
+      // late waves are fast pressure instead of bullet sponges
+      if (type !== 'boss') {
+        const hpMul = endless.wave <= 10 ? 1 + (endless.wave - 1) * 0.12 : 2.08 + (endless.wave - 10) * 0.05;
+        e.hp = Math.ceil(e.hp * hpMul);
+        if (endless.wave > 8) e.speed = Math.min(e.speed * (1 + (endless.wave - 8) * 0.06), e.speed * 1.6);
+      }
       enemies.push(e);
     }
     updateHud();
@@ -1955,10 +1973,13 @@
     if (!alive) {
       endless.breakT -= dt;
       if (!endless.pending && endless.wave > 0) {
-        // wave cleared: corn shower + heart every third wave
+        // wave cleared: corn shower (capped at wave 12 — a reward, not a farm)
+        // + heart every third wave
         endless.pending = true;
-        for (let i = 0; i < 3; i++) {
-          pickups.push({ type: 'corn', x: player.x - 60 + i * 60, y: player.y - 30, taken: false, bob: 0 });
+        if (endless.wave <= 12) {
+          for (let i = 0; i < 3; i++) {
+            pickups.push({ type: 'corn', x: player.x - 60 + i * 60, y: player.y - 30, taken: false, bob: 0 });
+          }
         }
         if (endless.wave % 3 === 0) {
           pickups.push({ type: 'heart', x: player.x + 120, y: player.y - 30, taken: false, bob: 0 });
@@ -2251,6 +2272,7 @@
     heal() { if (player) player.hp = 100; },
     pressFire() { input.shootEdgeT = 0.25; input.shoot = true; setTimeout(() => { input.shoot = false; }, 60); },
     setMove(dir) { input.left = dir < 0; input.right = dir > 0; },
+    hop() { pressJump(); setTimeout(releaseJump, 180); },
     hurt(dmg) { if (player) damagePlayer(dmg || 999); },
     state() {
       return {
