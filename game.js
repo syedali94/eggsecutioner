@@ -1,7 +1,7 @@
 'use strict';
 // Eggsecutioner — 2D action platformer. Canvas engine, no dependencies.
 (() => {
-  const GAME_VERSION = '0.4.0';
+  const GAME_VERSION = '0.4.1';
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
 
@@ -1593,6 +1593,19 @@
     updateHud();
     render();
   }
+
+  // read-only debug/testing hook — lets automated tests observe state
+  window.__egg = {
+    state() {
+      return {
+        mode, levelIndex, kills, killTarget: level ? level.killTarget : 0,
+        player: player ? { x: player.x, y: player.y, hp: player.hp, grounded: player.grounded, dead: player.dead, vx: player.vx } : null,
+        enemies: enemies.map((e) => ({ x: e.x, y: e.y, w: e.w, h: e.h, type: e.type, dead: e.dead })),
+        platforms: level ? level.platforms.map((p) => ({ x: p.x, y: p.y, w: p.w, h: p.h })) : [],
+        endX: level ? level.endX : 0
+      };
+    }
+  };
 
   // title screen backdrop: load level 1 silently for the scenery
   loadLevel(0);
