@@ -502,7 +502,6 @@ h2 { margin: 0 0 10px; }
     color: #ffe9a8;
     font: 800 24px system-ui;
     text-align: center;
-    animation: rotateHintFade 6s forwards;
     pointer-events: none;
   }
   #rotateHint p { margin: 0; line-height: 1.4; }
@@ -516,9 +515,6 @@ h2 { margin: 0 0 10px; }
   0%, 100% { transform: rotate(0deg); }
   50% { transform: rotate(90deg); }
 }
-@keyframes rotateHintFade {
-  0%, 78% { opacity: 1; }
-  100% { opacity: 0; visibility: hidden; }
 }
 
 /* cutscene film treatment: hides compression blur, adds cinema feel */

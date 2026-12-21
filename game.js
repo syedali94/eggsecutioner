@@ -1,7 +1,7 @@
 'use strict';
 // Eggsecutioner — 2D action platformer. Canvas engine, no dependencies.
 (() => {
-  const GAME_VERSION = '0.7.1';
+  const GAME_VERSION = '0.7.2';
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
 
@@ -84,7 +84,11 @@
         im.src = file;
       }));
     }
-    Promise.all(jobs).then(() => { assetsReady = true; });
+    Promise.all(jobs).then(() => {
+      assetsReady = true;
+      const pb = document.getElementById('playButton');
+      if (pb) { pb.disabled = false; pb.textContent = 'Play'; }
+    });
   }
 
   // draw a sprite centered at (cx, cy)
@@ -567,7 +571,7 @@
       // the Fox Syndicate General's tank — hp is fixed, not scaled: weapon
       // upgrades are the player's answer to it
       return Object.assign(base, {
-        w: 300, h: 230, hp: 24, maxHp: 24, speed: 110, damage: 20, bulletDamage: 18,
+        w: 300, h: 230, hp: 45, maxHp: 45, speed: 110, damage: 20, bulletDamage: 18,
         recoil: 0, state: 'drive', stateT: 0, fireTimer: 2.2, awake: false, ramCooldown: 4
       });
     }
