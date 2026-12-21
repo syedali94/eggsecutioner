@@ -2207,9 +2207,13 @@
     start(i) { startLevel(i); },
     startEndless() { startEndless(); },
     warp(x) { if (player) { player.x = x; player.y = 900; player.vy = 0; } },
+    heal() { if (player) player.hp = 100; },
+    pressFire() { input.shootEdgeT = 0.25; input.shoot = true; setTimeout(() => { input.shoot = false; }, 60); },
+    hurt(dmg) { if (player) damagePlayer(dmg || 999); },
     state() {
       return {
         mode, levelIndex, kills, killTarget: level ? level.killTarget : 0,
+        endlessWave: endless.wave, endlessActive: endless.active,
         player: player ? { x: player.x, y: player.y, hp: player.hp, grounded: player.grounded, dead: player.dead, vx: player.vx } : null,
         enemies: enemies.map((e) => ({ x: e.x, y: e.y, w: e.w, h: e.h, type: e.type, dead: e.dead })),
         platforms: level ? level.platforms.map((p) => ({ x: p.x, y: p.y, w: p.w, h: p.h })) : [],

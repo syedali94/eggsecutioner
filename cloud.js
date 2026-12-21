@@ -35,7 +35,7 @@
     if (!configured) return Promise.resolve(null);
     return fetch(`${SUPABASE_URL}/rest/v1/${table}`, {
       method: 'POST',
-      headers: Object.assign({}, headers, { Prefer: 'resolution=merge-duplicates,return=minimal' }, extra || {}),
+      headers: Object.assign({}, headers, { Prefer: 'return=minimal' }, extra || {}),
       body: JSON.stringify(body)
     }).catch(() => null);
   }
@@ -156,7 +156,7 @@
     post('game_events', {
       client_id: clientId,
       event,
-      level: level || null,
+      level: (level === undefined || level === null) ? null : level,
       data: Object.assign({ session: sessionId, v: document.querySelector('meta[name="game-version"]')?.content || '' }, data || {})
     });
   }
