@@ -1,7 +1,7 @@
 'use strict';
 // Eggsecutioner — 2D action platformer. Canvas engine, no dependencies.
 (() => {
-  const GAME_VERSION = '0.1.0';
+  const GAME_VERSION = '0.2.0';
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
 
@@ -125,11 +125,16 @@
 
   // ---------- weapons ----------
   const WEAPONS = {
-    egg:       { name: 'EGG',      rate: 3.6, speed: 560, damage: 1, spread: 1, cost: 0 },
-    kernel:    { name: 'KRNL',     rate: 8,   speed: 620, damage: 1, spread: 1, cost: 60 },
-    scrambler: { name: 'SCRM',     rate: 2.2, speed: 540, damage: 1, spread: 3, cost: 120 },
-    hardboiled:{ name: 'HARD',     rate: 2.4, speed: 500, damage: 3, spread: 1, cost: 200 },
-    golden:    { name: 'GOLD',     rate: 1.5, speed: 460, damage: 5, spread: 1, cost: 320 }
+    egg:       { name: 'EGG',  fullName: 'Egg Lobber',   rate: 3.6, speed: 560, damage: 1, spread: 1, cost: 0,
+                 desc: 'Trusty arcing eggs. Never lets a chicken down.' },
+    kernel:    { name: 'KRNL', fullName: 'Kernel Gun',   rate: 8,   speed: 640, damage: 1, spread: 1, cost: 60,
+                 desc: 'Rapid-fire corn kernels. Hoses down anything in front of you.', tint: '#ffd91a', size: 0.7 },
+    scrambler: { name: 'SCRM', fullName: 'The Scrambler', rate: 2.2, speed: 540, damage: 1, spread: 3, cost: 120,
+                 desc: 'Three eggs at once in a tight fan. Crowd control.', tint: '#ffe9a8' },
+    hardboiled:{ name: 'HARD', fullName: 'Hard-Boiled',  rate: 2.4, speed: 500, damage: 3, spread: 1, cost: 200,
+                 desc: 'Piercing heavy shell. Goes clean through a line of enemies.', tint: '#c8b88e', size: 1.25, pierce: true },
+    golden:    { name: 'GOLD', fullName: 'Golden Egg',   rate: 1.5, speed: 460, damage: 4, spread: 1, cost: 320,
+                 desc: 'Explodes on impact, damaging everything nearby.', tint: '#ffbf00', size: 1.3, blast: 95 }
   };
 
   // ---------- levels ----------
@@ -180,15 +185,53 @@
     {
       name: 'The Cornfields',
       width: 3800,
-      locked: true,
-      sky: ['#ffb64d', '#ffe3a1'],
+      sky: ['#ff9a3d', '#ffe3a1'],
       groundColor: '#7a4e24',
       grassColor: '#c9a227',
       spawn: { x: 80, y: 400 },
       killTarget: 10,
-      platforms: [{ x: 0, y: 620, w: 3800, h: 100 }],
-      enemies: [],
-      pickups: [],
+      platforms: [
+        { x: 0, y: 620, w: 900, h: 100 },      // ground segments with small gaps
+        { x: 990, y: 620, w: 860, h: 100 },
+        { x: 1940, y: 620, w: 900, h: 100 },
+        { x: 2930, y: 620, w: 870, h: 100 },
+        { x: 420, y: 470, w: 200, h: 24 },
+        { x: 750, y: 370, w: 180, h: 24 },
+        { x: 1120, y: 460, w: 220, h: 24 },
+        { x: 1450, y: 350, w: 190, h: 24 },
+        { x: 1750, y: 470, w: 200, h: 24 },
+        { x: 2100, y: 370, w: 190, h: 24 },
+        { x: 2400, y: 480, w: 210, h: 24 },
+        { x: 2700, y: 360, w: 190, h: 24 },
+        { x: 3050, y: 460, w: 220, h: 24 },
+        { x: 3350, y: 350, w: 180, h: 24 }
+      ],
+      enemies: [
+        { type: 'rat', x: 500, y: 420, patrol: [430, 600] },
+        { type: 'crow', x: 850, y: 200, patrol: [700, 1050] },
+        { type: 'rat', x: 1180, y: 410, patrol: [1130, 1320] },
+        { type: 'fox', x: 1500, y: 290, patrol: [1460, 1620] },
+        { type: 'crow', x: 1900, y: 220, patrol: [1750, 2100] },
+        { type: 'rat', x: 2150, y: 320, patrol: [2110, 2270] },
+        { type: 'fox', x: 2450, y: 420, patrol: [2410, 2590] },
+        { type: 'crow', x: 2750, y: 180, patrol: [2600, 2900] },
+        { type: 'rat', x: 3120, y: 410, patrol: [3060, 3250] },
+        { type: 'fox', x: 3400, y: 290, patrol: [3360, 3510] }
+      ],
+      pickups: [
+        { type: 'heart', x: 1480, y: 300 },
+        { type: 'heart', x: 3080, y: 410 },
+        { type: 'corn', x: 450, y: 430 }, { type: 'corn', x: 530, y: 430 },
+        { type: 'corn', x: 780, y: 330 }, { type: 'corn', x: 860, y: 330 },
+        { type: 'corn', x: 1150, y: 420 }, { type: 'corn', x: 1230, y: 420 },
+        { type: 'corn', x: 1780, y: 430 }, { type: 'corn', x: 1860, y: 430 },
+        { type: 'corn', x: 2130, y: 330 }, { type: 'corn', x: 2210, y: 330 },
+        { type: 'corn', x: 2430, y: 440 }, { type: 'corn', x: 2510, y: 440 },
+        { type: 'corn', x: 2730, y: 320 }, { type: 'corn', x: 2810, y: 320 },
+        { type: 'corn', x: 3380, y: 310 }, { type: 'corn', x: 3460, y: 310 },
+        { type: 'corn', x: 1000, y: 580 }, { type: 'corn', x: 2300, y: 580 },
+        { type: 'corn', x: 2950, y: 580 }
+      ],
       endX: 3680
     },
     {
@@ -237,6 +280,12 @@
     };
     if (def.type === 'rat') {
       return Object.assign(base, { w: 40, h: 30, hp: 2, speed: 70, chargeSpeed: 300, damage: 12 });
+    }
+    if (def.type === 'crow') {
+      return Object.assign(base, {
+        w: 42, h: 34, hp: 2, speed: 85, damage: 14,
+        homeY: def.y, state: 'patrol', diveVX: 0, diveVY: 0, bobT: Math.random() * 6
+      });
     }
     return Object.assign(base, { w: 46, h: 56, hp: 4, speed: 45, damage: 10, bulletDamage: 16 });
   }
@@ -376,9 +425,11 @@
       const by = player.y + 20;
       for (let s = 0; s < weapon.spread; s++) {
         bullets.push({
-          x: bx, y: by + (s - (weapon.spread - 1) / 2) * 10,
+          x: bx, y: by + (s - (weapon.spread - 1) / 2) * 12,
           w: 16, h: 12, vx: weapon.speed * player.facing, damage: weapon.damage,
-          weapon: save.equipped, spin: 0
+          weapon: save.equipped, spin: 0,
+          pierce: Boolean(weapon.pierce), blast: weapon.blast || 0,
+          size: weapon.size || 1, tint: weapon.tint || null, hitSet: null
         });
       }
       audio.shoot();
@@ -398,6 +449,44 @@
     const playerCX = player.x + player.w / 2;
     const eCX = e.x + e.w / 2;
     const dx = playerCX - eCX;
+
+    if (e.type === 'crow') {
+      e.bobT += dt;
+      if (e.state === 'patrol') {
+        e.vx = e.dir * e.speed;
+        if (e.x < e.patrol[0]) e.dir = 1;
+        if (e.x + e.w > e.patrol[1]) e.dir = -1;
+        e.y = e.homeY + Math.sin(e.bobT * 2.2) * 10;
+        // spot the player: dive if roughly below/ahead and not too far
+        if (!player.dead && Math.abs(dx) < 340 && player.y > e.y + 60) {
+          e.state = 'dive';
+          const dist = Math.max(60, Math.abs(dx));
+          e.diveVX = (dx / dist) * 230;
+          e.diveVY = 300;
+          audio.blip(700, 0.15, 'square', 0.05, 300);
+        }
+      } else if (e.state === 'dive') {
+        e.vx = e.diveVX;
+        e.y += e.diveVY * dt;
+        e.x += 0; // horizontal applied via vx below
+        if (e.y > 560 || e.y + e.h >= player.y && Math.abs(dx) < 60) {
+          e.state = 'return';
+        }
+      } else { // return to home height
+        e.vx = e.dir * e.speed * 0.7;
+        e.y -= 170 * dt;
+        if (e.y <= e.homeY) {
+          e.y = e.homeY;
+          e.state = 'patrol';
+        }
+      }
+      // crows fly: no gravity — move manually and skip the platform physics
+      e.x += e.vx * dt;
+      if (!player.dead && overlaps(player, e)) {
+        damagePlayer(e.damage, e.x + e.w / 2);
+      }
+      return;
+    }
 
     if (e.type === 'rat') {
       const playerNear = Math.abs(dx) < 300 && enemyOnSameBand(e) && !player.dead;
@@ -475,9 +564,17 @@
       for (const p of level.platforms) {
         if (overlaps(b, p)) { hitSomething = true; break; }
       }
+      // golden eggs explode on any impact; blast handled below
       if (!hitSomething) {
         for (const e of enemies) {
-          if (!e.dead && overlaps(b, e)) {
+          if (e.dead || !overlaps(b, e)) continue;
+          if (b.pierce) {
+            if (!b.hitSet) b.hitSet = new Set();
+            if (b.hitSet.has(e)) continue;
+            b.hitSet.add(e);
+            hitEnemy(e, b);
+            // piercing continues flying
+          } else {
             hitEnemy(e, b);
             hitSomething = true;
             break;
@@ -485,7 +582,21 @@
         }
       }
       if (hitSomething) {
-        spawnParticles(b.x + 8, b.y + 6, '#fff5d8', 6, 120);
+        if (b.blast) {
+          spawnParticles(b.x + 8, b.y + 6, '#ffbf00', 22, 260);
+          spawnParticles(b.x + 8, b.y + 6, '#ff6b00', 14, 180);
+          audio.blip(180, 0.25, 'sawtooth', 0.12, -120);
+          const blastCX = b.x + 8;
+          const blastCY = b.y + 6;
+          for (const e of enemies) {
+            if (e.dead) continue;
+            const dx = (e.x + e.w / 2) - blastCX;
+            const dy = (e.y + e.h / 2) - blastCY;
+            if (Math.hypot(dx, dy) < b.blast) hitEnemy(e, b);
+          }
+        } else {
+          spawnParticles(b.x + 8, b.y + 6, '#fff5d8', 6, 120);
+        }
         b.dead = true;
       }
       if (b.x < camX - 100 || b.x > camX + viewW + 100) b.dead = true;
@@ -784,6 +895,48 @@
     ctx.restore();
   }
 
+  function drawCrow(e) {
+    if (e.dead) return;
+    const cx = e.x - camX + e.w / 2;
+    const cy = e.y - camY;
+    const faceDir = e.state === 'dive' ? Math.sign(e.diveVX) || 1 : e.dir;
+    const flap = Math.sin(e.bobT * 14) * 0.55;
+    ctx.save();
+    ctx.translate(cx, cy + e.h / 2);
+    ctx.scale(faceDir, 1);
+    // wings
+    ctx.fillStyle = e.flash > 0 ? '#ffffff' : '#2e2e3e';
+    ctx.strokeStyle = '#1e1b2e';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(-4, -6, 18, 6, -0.45 - flap, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // body
+    ctx.beginPath();
+    ctx.ellipse(0, 2, 15, 10, 0.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // head + beak
+    ctx.beginPath();
+    ctx.arc(12, -3, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#ffb400';
+    ctx.beginPath();
+    ctx.moveTo(17, -4);
+    ctx.lineTo(27, -1);
+    ctx.lineTo(17, 2);
+    ctx.closePath();
+    ctx.fill();
+    // eye
+    ctx.fillStyle = '#ff2a4b';
+    ctx.beginPath();
+    ctx.arc(13, -4, 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
   function drawProjectiles() {
     for (const b of bullets) {
       const sx = b.x - camX;
@@ -791,11 +944,17 @@
       ctx.save();
       ctx.translate(sx + 8, sy + 6);
       ctx.rotate(Math.sin(b.spin) * 0.4);
-      ctx.fillStyle = '#fff8ea';
+      if (b.tint === '#ffbf00') {
+        ctx.fillStyle = 'rgba(255, 191, 0, 0.3)';
+        ctx.beginPath();
+        ctx.arc(0, 0, 12, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = b.tint || '#fff8ea';
       ctx.strokeStyle = '#c8b88e';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.ellipse(0, 0, 8, 5.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 0, 8 * (b.size || 1), 5.5 * (b.size || 1), 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.restore();
@@ -898,6 +1057,7 @@
       drawPickups();
       for (const e of enemies) {
         if (e.type === 'rat') drawRat(e);
+        else if (e.type === 'crow') drawCrow(e);
         else drawFox(e);
       }
       drawProjectiles();
@@ -1020,6 +1180,62 @@
       setOverlay(ui.pauseOverlay, false);
     }
   }
+
+  // ---------- armory ----------
+  const armoryOverlay = document.getElementById('armoryOverlay');
+  const weaponListEl = document.getElementById('weaponList');
+  const armoryCornEl = document.getElementById('armoryCorn');
+
+  function renderArmory() {
+    armoryCornEl.textContent = save.corn;
+    weaponListEl.innerHTML = '';
+    for (const [key, w] of Object.entries(WEAPONS)) {
+      const owned = save.weapons.includes(key);
+      const equipped = save.equipped === key;
+      const row = document.createElement('div');
+      row.className = 'weapon-row' + (equipped ? ' equipped' : '');
+      const info = document.createElement('div');
+      info.style.flex = '1';
+      info.innerHTML = `<div class="w-name">${w.fullName}</div><div class="w-desc">${w.desc}</div>`;
+      const btn = document.createElement('button');
+      btn.className = 'w-action' + (owned ? ' owned' : '');
+      if (equipped) {
+        btn.textContent = 'Equipped';
+        btn.disabled = true;
+      } else if (owned) {
+        btn.textContent = 'Equip';
+        btn.addEventListener('click', () => {
+          save.equipped = key;
+          persistSave();
+          renderArmory();
+        });
+      } else {
+        btn.textContent = `${w.cost} corn`;
+        btn.disabled = save.corn < w.cost;
+        btn.addEventListener('click', () => {
+          if (save.corn < w.cost) return;
+          save.corn -= w.cost;
+          save.weapons.push(key);
+          save.equipped = key;
+          persistSave();
+          renderArmory();
+        });
+      }
+      row.appendChild(info);
+      row.appendChild(btn);
+      weaponListEl.appendChild(row);
+    }
+  }
+
+  document.getElementById('armoryButton').addEventListener('click', () => {
+    clearOverlays();
+    renderArmory();
+    setOverlay(armoryOverlay, true);
+  });
+  document.getElementById('armoryBackButton').addEventListener('click', () => {
+    clearOverlays();
+    showLevelSelect();
+  });
 
   // ---------- UI wiring ----------
   document.getElementById('playButton').addEventListener('click', () => { audio.ensure(); showLevelSelect(); });
