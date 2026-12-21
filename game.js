@@ -1,7 +1,7 @@
 'use strict';
 // Eggsecutioner — 2D action platformer. Canvas engine, no dependencies.
 (() => {
-  const GAME_VERSION = '0.2.4';
+  const GAME_VERSION = '0.3.0';
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
 
@@ -21,6 +21,54 @@
   }
   window.addEventListener('resize', resize);
   resize();
+
+  // ---------- sprite assets ----------
+  const SPRITES = {};
+  const SPRITE_FILES = [
+    'chicken-r0c0', 'chicken-r0c1', 'chicken-r0c2', 'chicken-r1c0', 'chicken-r1c1',
+    'chicken-r2c0', 'chicken-r2c1', 'chicken-r2c2',
+    'rat-r0c0', 'rat-r0c1', 'rat-r0c2', 'rat-r1c0', 'rat-r1c1', 'rat-r1c2',
+    'fox-r0c0', 'fox-r0c1', 'fox-r0c2', 'fox-r1c0', 'fox-r1c1', 'fox-r1c2',
+    'crow-r0c0', 'crow-r0c1', 'crow-r1c0', 'crow-r1c1', 'crow-r1c2',
+    'env0', 'env1', 'env2', 'env3', 'env4', 'env5', 'env6', 'env7', 'env8', 'env9',
+    'prop0', 'prop2', 'prop3', 'prop4', 'prop5', 'prop6',
+    'boss1', 'boss2', 'boss0', 'boss3', 'boss4'
+  ];
+  const BG_FILES = { 0: 'assets/bg-barnyard.jpg', 1: 'assets/bg-cornfield.jpg', 2: 'assets/bg-foxden.jpg' };
+  const BGS = {};
+  let assetsReady = false;
+  {
+    const jobs = [];
+    for (const name of SPRITE_FILES) {
+      jobs.push(new Promise((res) => {
+        const im = new Image();
+        im.onload = () => { SPRITES[name] = im; res(); };
+        im.onerror = () => res();
+        im.src = 'assets/frames/' + name + '.png';
+      }));
+    }
+    for (const [k, file] of Object.entries(BG_FILES)) {
+      jobs.push(new Promise((res) => {
+        const im = new Image();
+        im.onload = () => { BGS[k] = im; res(); };
+        im.onerror = () => res();
+        im.src = file;
+      }));
+    }
+    Promise.all(jobs).then(() => { assetsReady = true; });
+  }
+
+  // draw a sprite anchored bottom-center at world coords, scaled to height h
+  function drawSprite(img, cx, bottomY, h, flip, alpha) {
+    if (!img) return;
+    const w = h * (img.width / img.height);
+    ctx.save();
+    ctx.translate(cx, bottomY);
+    if (flip) ctx.scale(-1, 1);
+    if (alpha !== undefined) ctx.globalAlpha = alpha;
+    ctx.drawImage(img, -w / 2, -h, w, h);
+    ctx.restore();
+  }
 
   // ---------- audio (tiny synth) ----------
   const audio = {
@@ -280,7 +328,7 @@
       x: spawn.x, y: spawn.y, w: PLAYER_W, h: PLAYER_H,
       vx: 0, vy: 0, facing: 1, grounded: false,
       jumps: 0, coyote: 0, hp: 100, invincible: 0,
-      fireCooldown: 0, dead: false, walkCycle: 0
+      fireCooldown: 0, dead: false, walkCycle: 0, muzzle: 0
     };
   }
 
@@ -445,7 +493,9 @@
         });
       }
       audio.shoot();
+      player.muzzle = 0.07;
     }
+    if (player.muzzle > 0) player.muzzle -= dt;
   }
 
   // ---------- enemy update ----------
@@ -623,8 +673,9 @@
       }
       if (hitSomething) {
         if (b.blast) {
-          spawnParticles(b.x + 8, b.y + 6, '#ffbf00', 22, 260);
-          spawnParticles(b.x + 8, b.y + 6, '#ff6b00', 14, 180);
+          particles.push({ x: b.x + 8, y: b.y + 6, vx: 0, vy: 0, life: 0.45, age: 0, img: 'prop3', size: 190, color: '#ffbf00' });
+          spawnParticles(b.x + 8, b.y + 6, '#ffbf00', 16, 260);
+          spawnParticles(b.x + 8, b.y + 6, '#ff6b00', 10, 180);
           audio.blip(180, 0.25, 'sawtooth', 0.12, -120);
           const blastCX = b.x + 8;
           const blastCY = b.y + 6;
@@ -706,454 +757,232 @@
 
   // ---------- rendering ----------
   function drawBackground() {
+    const bg = BGS[levelIndex];
+    if (bg) {
+      // cover-fit the background to the logical height, parallax at 0.25
+      const scaleBg = LOGICAL_H / bg.height;
+      const bw = bg.width * scaleBg;
+      const off = -((camX * 0.25) % bw);
+      for (let x = off - bw; x < viewW + bw; x += bw) {
+        ctx.drawImage(bg, x, -camY * 0.25, bw, LOGICAL_H + camY * 0.25 + 200);
+      }
+      return;
+    }
     const grad = ctx.createLinearGradient(0, 0, 0, LOGICAL_H);
     grad.addColorStop(0, level.sky[0]);
     grad.addColorStop(1, level.sky[1]);
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, viewW + 2, LOGICAL_H);
+  }
 
-    // parallax clouds
-    ctx.fillStyle = 'rgba(255,255,255,0.75)';
-    for (let i = 0; i < 6; i++) {
-      const cx = ((i * 620 - camX * 0.3) % (viewW + 300) + viewW + 300) % (viewW + 300) - 150;
-      const cy = 60 + (i % 3) * 70;
-      ctx.beginPath();
-      ctx.ellipse(cx, cy, 60, 22, 0, 0, Math.PI * 2);
-      ctx.ellipse(cx + 34, cy + 6, 44, 18, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // distant barn silhouettes on level 1 — sit on the horizon, subtle
-    if (levelIndex === 0) {
-      ctx.fillStyle = 'rgba(140, 30, 55, 0.22)';
-      for (const baseX of [700, 2100, 3300]) {
-        const bx = baseX - camX * 0.5;
-        if (bx < -320 || bx > viewW + 100) continue;
-        ctx.fillRect(bx, 500, 180, 120);
-        ctx.beginPath();
-        ctx.moveTo(bx - 14, 500);
-        ctx.lineTo(bx + 90, 440);
-        ctx.lineTo(bx + 194, 500);
-        ctx.closePath();
-        ctx.fill();
-      }
+  // scattered env props along the ground, deterministic per position
+  function drawDecorations() {
+    const groundY = 1240; // top face of the ground band (post-scale)
+    const kinds = levelIndex === 1
+      ? ['env3', 'env4', 'env5', 'env4', 'env3', 'env5']
+      : ['env7', 'env9', 'env6', 'env8', 'env9', 'env7'];
+    const spacing = 640;
+    for (let wx = Math.floor((camX - 100) / spacing) * spacing; wx < camX + viewW + 200; wx += spacing) {
+      if (wx < 60) continue; // keep spawn area clean
+      const idx = Math.abs(Math.floor(wx / spacing)) % kinds.length;
+      const img = SPRITES[kinds[idx]];
+      if (!img) continue;
+      const jitter = ((wx * 7919) % 160) - 80;
+      // skip decorations that fall inside a ground gap (levels with segmented ground)
+      const onGround = level.platforms.some((p) => p.h >= 120 && wx + jitter > p.x + 40 && wx + jitter < p.x + p.w - 40);
+      if (!onGround) continue;
+      const h = kinds[idx].startsWith('env3') || kinds[idx] === 'env5' ? 190 : kinds[idx] === 'env4' ? 170 : 110;
+      drawSprite(img, wx + jitter - camX, groundY - camY + 6, h, (wx % 2 === 0));
     }
   }
 
   function drawPlatforms() {
+    const groundImg = SPRITES.env0;
+    const platImg = SPRITES.env2;
     for (const p of level.platforms) {
       const sx = p.x - camX;
-      if (sx + p.w < -50 || sx > viewW + 50) continue;
+      if (sx + p.w < -80 || sx > viewW + 80) continue;
       const isGround = p.h >= 120;
       const py = p.y - camY;
       if (isGround) {
-        const dg = ctx.createLinearGradient(0, py, 0, py + p.h);
-        dg.addColorStop(0, level.groundColor);
-        dg.addColorStop(1, '#5c3a1a');
-        ctx.fillStyle = dg;
-        ctx.fillRect(sx, py, p.w, p.h);
-        ctx.fillStyle = 'rgba(0,0,0,0.15)';
-        for (let wx = Math.floor(p.x / 90) * 90; wx < p.x + p.w; wx += 90) {
-          const dx = wx - camX + ((wx * 7) % 31);
-          const dy = py + 40 + ((wx * 13) % 60);
-          if (dx > sx - 10 && dx < sx + p.w) ctx.fillRect(dx, dy, 8, 5);
-        }
-        ctx.fillStyle = level.grassColor;
-        ctx.fillRect(sx, py, p.w, 28);
-        ctx.fillStyle = 'rgba(255,255,255,0.22)';
-        ctx.fillRect(sx, py, p.w, 7);
-        ctx.fillStyle = level.grassColor;
-        for (let wx = Math.floor(p.x / 130) * 130; wx < p.x + p.w; wx += 130) {
-          const tx = wx - camX + 30;
-          if (tx < sx - 10 || tx > sx + p.w - 10) continue;
-          ctx.beginPath();
-          ctx.moveTo(tx, py);
-          ctx.lineTo(tx + 7, py - 18);
-          ctx.lineTo(tx + 13, py);
-          ctx.closePath();
-          ctx.fill();
+        // dirt base fill below the sprite strip
+        ctx.fillStyle = '#4a3120';
+        ctx.fillRect(sx, py, p.w, p.h + 400);
+        if (groundImg) {
+          // tile grass-topped dirt blocks along the ground surface
+          const tileH = 200;
+          const tileW = tileH * (groundImg.width / groundImg.height);
+          for (let x = sx - ((p.x % tileW) + tileW) % tileW; x < sx + p.w; x += tileW) {
+            ctx.drawImage(groundImg, x, py - 4, tileW + 1, tileH);
+          }
+        } else {
+          ctx.fillStyle = level.groundColor;
+          ctx.fillRect(sx, py, p.w, p.h);
+          ctx.fillStyle = level.grassColor;
+          ctx.fillRect(sx, py, p.w, 28);
         }
       } else {
-        const wg = ctx.createLinearGradient(0, py, 0, py + p.h);
-        wg.addColorStop(0, '#c89a5e');
-        wg.addColorStop(0.35, '#a8763e');
-        wg.addColorStop(1, '#7a5228');
-        ctx.fillStyle = wg;
-        ctx.fillRect(sx, py, p.w, p.h);
-        ctx.fillStyle = 'rgba(255,255,255,0.28)';
-        ctx.fillRect(sx, py, p.w, 5);
-        ctx.fillStyle = 'rgba(0,0,0,0.3)';
-        ctx.fillRect(sx, py + p.h - 5, p.w, 5);
-        ctx.strokeStyle = 'rgba(0,0,0,0.25)';
-        ctx.lineWidth = 3;
-        for (let wx = Math.ceil(p.x / 96) * 96; wx < p.x + p.w; wx += 96) {
-          const lx = wx - camX;
+        if (platImg) {
+          // wooden walkway: repeat segments, squashed to platform thickness
+          const segW = p.h * (platImg.width / platImg.height) * 2.2;
+          const drawH = p.h * 2.4; // legs extend below the walking surface
+          ctx.save();
           ctx.beginPath();
-          ctx.moveTo(lx, py + 3);
-          ctx.lineTo(lx, py + p.h - 3);
-          ctx.stroke();
+          ctx.rect(sx, py - drawH * 0.28, p.w, drawH);
+          ctx.clip();
+          for (let x = sx; x < sx + p.w; x += segW) {
+            ctx.drawImage(platImg, x, py - drawH * 0.28, segW + 1, drawH);
+          }
+          ctx.restore();
+        } else {
+          ctx.fillStyle = '#a8763e';
+          ctx.fillRect(sx, py, p.w, p.h);
         }
-        ctx.strokeStyle = 'rgba(30,27,46,0.5)';
-        ctx.lineWidth = 2.5;
-        ctx.strokeRect(sx, py, p.w, p.h);
       }
     }
   }
 
   function drawChicken() {
-    if (player.dead) return;
-    if (player.invincible > 0 && Math.floor(player.invincible * 12) % 2 === 0) return; // blink
+    if (player.invincible > 0 && player.invincible < 0.8 && Math.floor(player.invincible * 12) % 2 === 0) return; // blink (post-hurt)
     const cx = player.x - camX + player.w / 2;
-    const cy = player.y - camY;
-    const f = player.facing;
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.scale(f * 2, 2);
-    const H = player.h / 2;
-
-    const legSwing = player.grounded && Math.abs(player.vx) > 20 ? Math.sin(player.walkCycle) * 5 : 0;
-    // legs
-    ctx.strokeStyle = '#ff8c00';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(-6, H - 12);
-    ctx.lineTo(-6 + legSwing, H);
-    ctx.moveTo(6, H - 12);
-    ctx.lineTo(6 - legSwing, H);
-    ctx.stroke();
-
-    // body
-    ctx.fillStyle = '#fff8ea';
-    ctx.strokeStyle = '#1e1b2e';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.ellipse(0, H / 2 + 2, 20, 24, -0.12, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // wing — flaps on double jump / airborne
-    const flap = player.grounded ? 0 : Math.sin(elapsed * 26) * 0.5;
-    ctx.fillStyle = '#f0e2c8';
-    ctx.beginPath();
-    ctx.ellipse(-6, H / 2 + 4, 12, 9, -0.5 - flap, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // head
-    ctx.fillStyle = '#fff8ea';
-    ctx.beginPath();
-    ctx.arc(12, 8, 12, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    // comb
-    ctx.fillStyle = '#ff2a4b';
-    ctx.beginPath();
-    ctx.arc(6, -3, 4.5, 0, Math.PI * 2);
-    ctx.arc(12, -6, 5, 0, Math.PI * 2);
-    ctx.arc(18, -3, 4.5, 0, Math.PI * 2);
-    ctx.fill();
-    // beak
-    ctx.fillStyle = '#ff8c00';
-    ctx.beginPath();
-    ctx.moveTo(22, 6);
-    ctx.lineTo(33, 10);
-    ctx.lineTo(22, 14);
-    ctx.closePath();
-    ctx.fill();
-    // eye — angry operative eye
-    ctx.fillStyle = '#1e1b2e';
-    ctx.beginPath();
-    ctx.arc(15, 5, 2.6, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#1e1b2e';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(10, 0);
-    ctx.lineTo(19, 2.5);
-    ctx.stroke();
-
-    // futuristic energy SMG — angular gunmetal body, glowing plasma core
-    const weaponDef = WEAPONS[save.equipped] || WEAPONS.egg;
-    const glowColor = { egg: '#37e0ff', kernel: '#ffd91a', scrambler: '#7cff6b', hardboiled: '#ff9a3d', golden: '#ffbf00' }[save.equipped] || '#37e0ff';
-    const firing = player.fireCooldown > 0;
-    // rear stock
-    ctx.fillStyle = '#23232e';
-    ctx.beginPath();
-    ctx.moveTo(10, 14);
-    ctx.lineTo(22, 15);
-    ctx.lineTo(22, 26);
-    ctx.lineTo(11, 27);
-    ctx.closePath();
-    ctx.fill();
-    // main angular body
-    const bodyGrad = ctx.createLinearGradient(20, 14, 20, 28);
-    bodyGrad.addColorStop(0, '#5a5a70');
-    bodyGrad.addColorStop(0.5, '#3a3a4c');
-    bodyGrad.addColorStop(1, '#26262f');
-    ctx.fillStyle = bodyGrad;
-    ctx.beginPath();
-    ctx.moveTo(20, 13);
-    ctx.lineTo(42, 13);
-    ctx.lineTo(46, 17);
-    ctx.lineTo(44, 25);
-    ctx.lineTo(24, 26);
-    ctx.lineTo(20, 21);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = '#15151d';
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
-    // barrel shroud
-    ctx.fillStyle = '#2e2e3a';
-    ctx.fillRect(44, 15, 12, 8);
-    ctx.fillStyle = '#1c1c26';
-    ctx.fillRect(54, 16.5, 5, 5);
-    // glowing plasma core
-    ctx.fillStyle = glowColor;
-    ctx.globalAlpha = firing ? 1 : 0.75 + Math.sin(elapsed * 5) * 0.15;
-    ctx.beginPath();
-    ctx.roundRect(26, 16.5, 12, 6, 2);
-    ctx.fill();
-    // emitter tip glow
-    ctx.beginPath();
-    ctx.arc(58, 19, firing ? 4.5 : 2.4, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalAlpha = 1;
-    // grip
-    ctx.fillStyle = '#2a2a36';
-    ctx.beginPath();
-    ctx.moveTo(24, 26);
-    ctx.lineTo(30, 26);
-    ctx.lineTo(28, 34);
-    ctx.lineTo(23, 34);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.restore();
+    const bottomY = player.y - camY + player.h;
+    const H = player.h * 1.18;
+    let frame;
+    if (player.dead) frame = 'chicken-r2c2';
+    else if (player.invincible > 0.8) frame = 'chicken-r2c1'; // hurt recoil, first moments after a hit
+    else if (!player.grounded) frame = 'chicken-r2c0'; // flap
+    else if (Math.abs(player.vx) > 30) {
+      const run = ['chicken-r0c1', 'chicken-r1c0', 'chicken-r0c2', 'chicken-r1c1'];
+      frame = run[Math.floor(player.walkCycle * 0.9) % run.length];
+    } else frame = 'chicken-r0c0';
+    drawSprite(SPRITES[frame], cx, bottomY, H, player.facing < 0);
+    // muzzle flash at the gun tip right after firing
+    if (player.muzzle > 0 && SPRITES.prop4 && !player.dead) {
+      const fx = cx + player.facing * player.w * 0.85;
+      drawSprite(SPRITES.prop4, fx, bottomY - H * 0.52, 54, player.facing < 0, Math.min(1, player.muzzle / 0.04));
+    }
   }
 
   function drawRat(e) {
-    if (e.dead) return;
     const cx = e.x - camX + e.w / 2;
-    const cy = e.y - camY;
-    e = Object.assign({}, e, { w: e.w / 2, h: e.h / 2 });
+    const bottomY = e.y - camY + e.h;
+    const H = e.h * 1.55;
+    let frame;
+    if (e.dead) frame = 'rat-r1c2';
+    else if (Math.abs(e.vx) > e.speed + 20) frame = 'rat-r0c2'; // lunging charge
+    else frame = Math.floor(e.walkCycle * 0.55) % 2 === 0 ? 'rat-r1c0' : 'rat-r0c1';
     ctx.save();
-    ctx.translate(cx, cy);
-    ctx.scale(e.dir * 2, 2);
-    // tail
-    ctx.strokeStyle = '#c8a0a0';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(-e.w / 2, e.h - 8);
-    ctx.quadraticCurveTo(-e.w / 2 - 16, e.h - 12, -e.w / 2 - 20, e.h - 22);
-    ctx.stroke();
-    // body
-    ctx.fillStyle = e.flash > 0 ? '#ffffff' : '#8a7a72';
-    ctx.strokeStyle = '#1e1b2e';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.ellipse(0, e.h / 2, e.w / 2, e.h / 2 - 2, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    // ear + eye + nose
-    ctx.fillStyle = '#c8a0a0';
-    ctx.beginPath();
-    ctx.arc(8, 4, 5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#1e1b2e';
-    ctx.beginPath();
-    ctx.arc(12, e.h / 2 - 4, 2.2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#ff8ca0';
-    ctx.beginPath();
-    ctx.arc(e.w / 2 - 1, e.h / 2, 2.8, 0, Math.PI * 2);
-    ctx.fill();
+    if (e.flash > 0 && !e.dead) ctx.filter = 'brightness(2.2) saturate(0.4)';
+    const faceDir = e.dead ? 1 : (Math.abs(e.vx) > 5 ? Math.sign(e.vx) : e.dir);
+    drawSprite(SPRITES[frame], cx, bottomY, H, faceDir < 0);
     ctx.restore();
   }
 
   function drawFox(e) {
-    if (e.dead) return;
     const cx = e.x - camX + e.w / 2;
-    const cy = e.y - camY;
-    e = Object.assign({}, e, { w: e.w / 2, h: e.h / 2 });
-    const flash = e.flash > 0;
-    const telegraphing = e.telegraph > 0;
+    const bottomY = e.y - camY + e.h;
+    const H = e.h * 1.12;
+    let frame;
+    if (e.dead) frame = 'fox-r1c2';
+    else if (e.flash > 0) frame = 'fox-r1c1'; // flinch
+    else if (e.telegraph > 0 || e.fireCooldown < 0.5) frame = 'fox-r1c0'; // aiming/shooting
+    else if (Math.abs(e.vx) > 5) frame = Math.floor(e.walkCycle * 0.5) % 2 === 0 ? 'fox-r0c0' : 'fox-r0c2';
+    else frame = 'fox-r0c1';
     ctx.save();
-    ctx.translate(cx, cy);
-    ctx.scale(e.dir * 2, 2);
-
-    // body
-    ctx.fillStyle = flash ? '#ffffff' : '#ff8c3a';
-    ctx.strokeStyle = '#1e1b2e';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.ellipse(0, e.h / 2 + 2, 17, 25, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    // white chest
-    ctx.fillStyle = flash ? '#ffffff' : '#fff0dc';
-    ctx.beginPath();
-    ctx.ellipse(4, e.h / 2 + 8, 9, 15, 0, 0, Math.PI * 2);
-    ctx.fill();
-    // head
-    ctx.fillStyle = flash ? '#ffffff' : '#ff8c3a';
-    ctx.beginPath();
-    ctx.moveTo(2, 2);
-    ctx.lineTo(26, 12);
-    ctx.lineTo(2, 22);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    // ears
-    ctx.beginPath();
-    ctx.moveTo(2, 4);
-    ctx.lineTo(-2, -8);
-    ctx.lineTo(8, 2);
-    ctx.closePath();
-    ctx.fill();
-    // nose + eye
-    ctx.fillStyle = '#1e1b2e';
-    ctx.beginPath();
-    ctx.arc(25, 12, 2.8, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(11, 10, 2.4, 0, Math.PI * 2);
-    ctx.fill();
-    // tail
-    ctx.fillStyle = flash ? '#ffffff' : '#ff8c3a';
-    ctx.beginPath();
-    ctx.ellipse(-20, e.h - 18, 12, 7, 0.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#fff0dc';
-    ctx.beginPath();
-    ctx.ellipse(-28, e.h - 22, 5, 4, 0.5, 0, Math.PI * 2);
-    ctx.fill();
-    // rifle — flashes when telegraphing
-    ctx.fillStyle = telegraphing && Math.floor(elapsed * 12) % 2 === 0 ? '#ffed4a' : '#3a3a48';
-    ctx.fillRect(8, e.h / 2 - 2, 30, 7);
-    ctx.fillRect(32, e.h / 2 - 4, 8, 5);
-
+    if (e.flash > 0 && !e.dead) ctx.filter = 'brightness(1.7)';
+    const faceDir = e.dead ? 1 : e.dir;
+    drawSprite(SPRITES[frame], cx, bottomY, H, faceDir < 0);
+    // telegraph glint at the muzzle while winding up a shot
+    if (e.telegraph > 0 && SPRITES.prop4) {
+      const fx = cx + e.dir * e.w * 0.75;
+      drawSprite(SPRITES.prop4, fx, bottomY - H * 0.5, 30 + (0.45 - e.telegraph) * 60, e.dir < 0, 0.8);
+    }
     ctx.restore();
   }
 
   function drawCrow(e) {
-    if (e.dead) return;
     const cx = e.x - camX + e.w / 2;
-    const cy = e.y - camY;
+    const bottomY = e.y - camY + e.h;
+    const H = e.h * 1.5;
     const faceDir = e.state === 'dive' ? Math.sign(e.diveVX) || 1 : e.dir;
-    const flap = Math.sin(e.bobT * 14) * 0.55;
+    let frame;
+    if (e.dead) frame = 'crow-r1c2';
+    else if (e.state === 'dive') frame = 'crow-r1c1';
+    else frame = Math.floor(e.bobT * 7) % 2 === 0 ? 'crow-r0c0' : 'crow-r1c0';
     ctx.save();
-    ctx.translate(cx, cy + e.h / 2);
-    ctx.scale(faceDir * 2, 2);
-    // wings
-    ctx.fillStyle = e.flash > 0 ? '#ffffff' : '#2e2e3e';
-    ctx.strokeStyle = '#1e1b2e';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.ellipse(-4, -6, 18, 6, -0.45 - flap, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    // body
-    ctx.beginPath();
-    ctx.ellipse(0, 2, 15, 10, 0.1, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    // head + beak
-    ctx.beginPath();
-    ctx.arc(12, -3, 7, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#ffb400';
-    ctx.beginPath();
-    ctx.moveTo(17, -4);
-    ctx.lineTo(27, -1);
-    ctx.lineTo(17, 2);
-    ctx.closePath();
-    ctx.fill();
-    // eye
-    ctx.fillStyle = '#ff2a4b';
-    ctx.beginPath();
-    ctx.arc(13, -4, 2, 0, Math.PI * 2);
-    ctx.fill();
+    if (e.flash > 0 && !e.dead) ctx.filter = 'brightness(2.2) saturate(0.4)';
+    drawSprite(SPRITES[frame], cx, bottomY, H, faceDir < 0);
     ctx.restore();
   }
 
   function drawProjectiles() {
     for (const b of bullets) {
-      const sx = b.x - camX;
-      const sy = b.y - camY;
-      ctx.save();
-      ctx.translate(sx + 16, sy + 12);
-      ctx.rotate(Math.sin(b.spin) * 0.4);
-      if (b.tint === '#ffbf00') {
-        ctx.fillStyle = 'rgba(255, 191, 0, 0.3)';
+      const sx = b.x - camX + 16;
+      const sy = b.y - camY + 12;
+      const size = 40 * (b.size || 1);
+      if (SPRITES.prop6) {
+        ctx.save();
+        ctx.translate(sx, sy);
+        if (b.vx < 0) ctx.scale(-1, 1);
+        // weapon tinting: kernel small, golden glows
+        if (b.tint === '#ffbf00') {
+          ctx.shadowColor = '#ffbf00';
+          ctx.shadowBlur = 18;
+        }
+        const img = SPRITES.prop6;
+        const w = size * (img.width / img.height);
+        ctx.drawImage(img, -w / 2, -size / 2, w, size);
+        ctx.restore();
+      } else {
+        ctx.fillStyle = b.tint || '#fff8ea';
         ctx.beginPath();
-        ctx.arc(0, 0, 12, 0, Math.PI * 2);
+        ctx.ellipse(sx, sy, 15 * (b.size || 1), 10.5 * (b.size || 1), 0, 0, Math.PI * 2);
         ctx.fill();
       }
-      ctx.fillStyle = b.tint || '#fff8ea';
-      ctx.strokeStyle = '#c8b88e';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.ellipse(0, 0, 15 * (b.size || 1), 10.5 * (b.size || 1), 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
     }
     for (const b of enemyBullets) {
-      const sx = b.x - camX;
-      const sy = b.y - camY;
-      const pulse = 1 + Math.sin(b.glow) * 0.15;
-      ctx.save();
-      ctx.translate(sx + 16, sy + 16);
-      ctx.fillStyle = 'rgba(255, 60, 40, 0.35)';
-      ctx.beginPath();
-      ctx.arc(0, 0, 24 * pulse, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#ff4030';
-      ctx.beginPath();
-      ctx.arc(0, 0, 12 * pulse, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#ffd0c8';
-      ctx.beginPath();
-      ctx.arc(-3, -3, 4.4, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+      const sx = b.x - camX + 16;
+      const sy = b.y - camY + 16;
+      const pulse = 44 * (1 + Math.sin(b.glow) * 0.12);
+      if (SPRITES.prop5) {
+        ctx.save();
+        ctx.translate(sx, sy);
+        if (b.vx < 0) ctx.scale(-1, 1);
+        ctx.shadowColor = '#ff4030';
+        ctx.shadowBlur = 14;
+        const img = SPRITES.prop5;
+        const w = pulse * (img.width / img.height);
+        ctx.drawImage(img, -w / 2, -pulse / 2, w, pulse);
+        ctx.restore();
+      } else {
+        ctx.fillStyle = '#ff4030';
+        ctx.beginPath();
+        ctx.arc(sx, sy, 12, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
   }
 
   function drawPickups() {
     for (const p of pickups) {
       if (p.taken) continue;
-      const bobY = Math.sin(p.bob) * 4;
-      const sx = p.x - camX;
-      const sy = p.y - camY + bobY;
+      const bobY = Math.sin(p.bob) * 5;
+      const sx = p.x - camX + 22;
+      const sy = p.y - camY + 44 + bobY;
       if (sx < -40 || sx > viewW + 40) continue;
-      ctx.save();
-      ctx.translate(sx + 22, sy + 22);
-      ctx.scale(2, 2);
-      if (p.type === 'heart') {
-        ctx.fillStyle = '#ff2a4b';
-        ctx.beginPath();
-        ctx.moveTo(0, 8);
-        ctx.bezierCurveTo(-12, -2, -7, -10, 0, -4);
-        ctx.bezierCurveTo(7, -10, 12, -2, 0, 8);
-        ctx.fill();
+      const img = p.type === 'heart' ? SPRITES.prop2 : SPRITES.prop0;
+      if (img) {
+        ctx.save();
+        ctx.shadowColor = p.type === 'heart' ? '#ff2a4b' : '#ffd91a';
+        ctx.shadowBlur = 10;
+        drawSprite(img, sx, sy, 52, false);
+        ctx.restore();
       } else {
-        ctx.rotate(0.3);
-        ctx.fillStyle = '#ffd91a';
-        ctx.strokeStyle = '#c89500';
-        ctx.lineWidth = 1.5;
+        ctx.fillStyle = p.type === 'heart' ? '#ff2a4b' : '#ffd91a';
         ctx.beginPath();
-        ctx.ellipse(0, 0, 6, 11, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#3fae4a';
-        ctx.beginPath();
-        ctx.ellipse(-5, 6, 3, 7, 0.5, 0, Math.PI * 2);
+        ctx.arc(sx, sy - 22, 16, 0, Math.PI * 2);
         ctx.fill();
       }
-      ctx.restore();
     }
   }
 
@@ -1161,8 +990,15 @@
     for (const p of particles) {
       const alpha = 1 - p.age / p.life;
       ctx.globalAlpha = alpha;
-      ctx.fillStyle = p.color;
-      ctx.fillRect(p.x - camX - p.size / 2, p.y - camY - p.size / 2, p.size, p.size);
+      if (p.img && SPRITES[p.img]) {
+        const img = SPRITES[p.img];
+        const grow = p.size * (0.6 + (p.age / p.life) * 0.9);
+        const w = grow * (img.width / img.height);
+        ctx.drawImage(img, p.x - camX - w / 2, p.y - camY - grow / 2, w, grow);
+      } else {
+        ctx.fillStyle = p.color;
+        ctx.fillRect(p.x - camX - p.size / 2, p.y - camY - p.size / 2, p.size, p.size);
+      }
     }
     ctx.globalAlpha = 1;
   }
@@ -1198,6 +1034,7 @@
     drawBackground();
     if (level) {
       drawEndFlag();
+      drawDecorations();
       drawPlatforms();
       drawPickups();
       for (const e of enemies) {
