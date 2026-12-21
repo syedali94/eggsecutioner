@@ -1,7 +1,7 @@
 'use strict';
 // Eggsecutioner — 2D action platformer. Canvas engine, no dependencies.
 (() => {
-  const GAME_VERSION = '0.9.0';
+  const GAME_VERSION = '1.0.0';
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
 
@@ -30,6 +30,25 @@
   window.addEventListener('resize', resize);
   resize();
 
+  // viewport zoom is a game-breaking gesture on mobile: a two-thumb combat grip
+  // reads as a pinch, the page zooms, and the fixed touch buttons fly offscreen.
+  // iOS Safari ignores user-scalable=no, so the only defense is eating the gestures.
+  // Panels keep their scroll, buttons keep their clicks — only bare game surface is locked.
+  document.addEventListener('gesturestart', (e) => e.preventDefault());
+  document.addEventListener('gesturechange', (e) => e.preventDefault());
+  document.addEventListener('gestureend', (e) => e.preventDefault());
+  document.addEventListener('touchstart', (e) => {
+    if (e.target.closest('.panel, button, input, textarea, select, a')) return;
+    e.preventDefault();
+  }, { passive: false });
+  document.addEventListener('touchmove', (e) => {
+    if (e.target.closest('.panel')) return; // armory/settings panels must scroll
+    e.preventDefault();
+  }, { passive: false });
+  document.addEventListener('dblclick', (e) => {
+    if (!e.target.closest('.panel, button, input')) e.preventDefault();
+  });
+
   // ---------- sprite assets ----------
   const SPRITES = {};
   const SPRITE_FILES = [
@@ -43,9 +62,10 @@
     'crowx-r0c0', 'crowx-r0c1', 'crowx-r1c0', 'crowx-r1c1', 'crowx-r1c2',
     'env0', 'env1', 'env2', 'env3', 'env4', 'env5', 'env6', 'env7', 'env8', 'env9', 'grass-strip',
     'prop0', 'prop2', 'prop3', 'prop4', 'prop5', 'prop6',
-    'boss1', 'boss2', 'boss0', 'boss3', 'boss4'
+    'boss1', 'boss2', 'boss0', 'boss3', 'boss4',
+    'harv-idle', 'harv-drive', 'harv-fire', 'harv-saw', 'harv-hurt', 'harv-wreck'
   ];
-  const BG_FILES = { 0: 'assets/bg-barnyard.jpg', 1: 'assets/bg-cornfield.jpg', 2: 'assets/bg-foxden.jpg' };
+  const BG_FILES = { 0: 'assets/bg-barnyard.jpg', 1: 'assets/bg-cornfield.jpg', 2: 'assets/bg-foxden.jpg', 3: 'assets/bg-silo.jpg' };
   const BGS = {};
   // bake wrap-blended tiles: the right edge band is crossfaded toward the
   // wrapped-around left edge, so plain (unflipped) tiling has no seam — and no
@@ -287,7 +307,8 @@
     weapons: ['egg'],
     equipped: 'egg',
     introSeen: false,
-    cornCollected: {}  // levelIndex -> [pickup indices] already banked (one-time corn)
+    cornCollected: {},  // levelIndex -> [pickup indices] already banked (one-time corn)
+    settings: { btnSize: 1, btnOpacity: 0.78, lefty: false, shake: true }
   }, loadedSave);
   function mergeCloudSave(cloud) {
     if (!cloud) return;
@@ -309,6 +330,15 @@
   if (window.__eggCloud && window.__eggCloud.configured) {
     window.__eggCloud.pullSave().then(mergeCloudSave);
   }
+  if (!save.settings) save.settings = { btnSize: 1, btnOpacity: 0.78, lefty: false, shake: true };
+
+  function applySettings() {
+    const s = save.settings;
+    document.documentElement.style.setProperty('--btnscale', s.btnSize);
+    document.documentElement.style.setProperty('--btnopacity', s.btnOpacity);
+    document.body.classList.toggle('lefty', !!s.lefty);
+  }
+
   function persistSave() {
     localStorage.setItem(SAVE_KEY, JSON.stringify(save));
     if (window.__eggCloud) window.__eggCloud.pushSave(save);
@@ -474,6 +504,66 @@
         { type: 'corn', x: 2900, y: 580 }
       ],
       endX: 4280
+    },
+    {
+      name: 'The Silo Citadel',
+      width: 4800,
+      groundStyle: 'concrete',
+      sky: ['#0d0d24', '#2a2450'],
+      groundColor: '#2e2e3c',
+      grassColor: '#3c4a44',
+      spawn: { x: 80, y: 400 },
+      killTarget: 11, // variant gauntlet + the Enforcer's harvester mech
+      platforms: [
+        { x: 0, y: 620, w: 1400, h: 100 },      // section 1: armored rat grounds
+        { x: 1520, y: 620, w: 1100, h: 100 },   // section 2: shield fox platforms
+        { x: 2740, y: 620, w: 960, h: 100 },    // section 3: kamikaze alley
+        { x: 3820, y: 620, w: 980, h: 100 },    // section 4 + boss arena
+        { x: 420, y: 470, w: 200, h: 24 },
+        { x: 820, y: 380, w: 190, h: 24 },
+        { x: 1620, y: 460, w: 210, h: 24 },
+        { x: 1980, y: 370, w: 180, h: 24 },
+        { x: 2380, y: 460, w: 190, h: 24 },
+        { x: 2880, y: 440, w: 200, h: 24 },
+        { x: 3220, y: 360, w: 180, h: 24 },
+        { x: 3560, y: 460, w: 190, h: 24 },
+        { x: 3980, y: 450, w: 200, h: 24 }
+      ],
+      enemies: [
+        // section 1 — armored rats taught alone: stomps clang off, keep firing
+        { type: 'ratx', x: 520, y: 420, patrol: [440, 680] },
+        { type: 'ratx', x: 940, y: 320, patrol: [860, 1080] },
+        // section 2 — shield foxes taught alone: frontal shots deflect, flank or stomp
+        { type: 'foxx', x: 1700, y: 400, patrol: [1620, 1840] },
+        { type: 'foxx', x: 2240, y: 400, patrol: [2160, 2380] },
+        // section 3 — kamikaze crows over the pits: shoot early or sidestep the dive
+        { type: 'crowx', x: 2900, y: 180, patrol: [2780, 3120] },
+        { type: 'crowx', x: 3300, y: 160, patrol: [3150, 3480] },
+        { type: 'crowx', x: 3620, y: 190, patrol: [3480, 3760] },
+        // section 4 — mixed gauntlet before the arena
+        { type: 'ratx', x: 3920, y: 420, patrol: [3860, 4060] },
+        { type: 'foxx', x: 4060, y: 390, patrol: [4000, 4200] },
+        { type: 'crowx', x: 4150, y: 170, patrol: [4040, 4300] },
+        // the Enforcer's harvester mech guards the silo gate
+        { type: 'boss', x: 4450, y: 390, patrol: [4120, 4730], mech: 'harvester' }
+      ],
+      pickups: [
+        { type: 'heart', x: 860, y: 320 },
+        { type: 'heart', x: 2420, y: 420 },
+        { type: 'heart', x: 3860, y: 540 },      // breather before the arena
+        { type: 'corn', x: 460, y: 430 }, { type: 'corn', x: 540, y: 430 },
+        { type: 'corn', x: 860, y: 340 }, { type: 'corn', x: 940, y: 340 },
+        { type: 'corn', x: 1660, y: 420 }, { type: 'corn', x: 1740, y: 420 },
+        { type: 'corn', x: 2020, y: 330 }, { type: 'corn', x: 2100, y: 330 },
+        { type: 'corn', x: 2420, y: 420 }, { type: 'corn', x: 2500, y: 420 },
+        { type: 'corn', x: 2920, y: 400 }, { type: 'corn', x: 3000, y: 400 },
+        { type: 'corn', x: 3260, y: 320 }, { type: 'corn', x: 3340, y: 320 },
+        { type: 'corn', x: 3600, y: 420 }, { type: 'corn', x: 3680, y: 420 },
+        { type: 'corn', x: 4020, y: 410 }, { type: 'corn', x: 4100, y: 410 },
+        { type: 'corn', x: 1100, y: 580 }, { type: 'corn', x: 2100, y: 580 },
+        { type: 'corn', x: 3300, y: 580 }
+      ],
+      endX: 4680
     }
   ];
 
@@ -501,7 +591,8 @@
   // authored in world (post-scale) coords directly, sitting on the ground.
   const HAY_BALES = {
     0: [560, 3300, 6100],
-    1: [1400, 4000, 7100]
+    1: [1400, 4000, 7100],
+    3: [700, 2300, 3900]
   };
   for (const [li, xs] of Object.entries(HAY_BALES)) {
     const lvl = LEVELS[li];
@@ -529,11 +620,30 @@
   let camX = 0, camY = 0;
   let kills = 0, runCorn = 0, elapsed = 0, combo = 0, comboT = 0;
   // endless Coop Defense: waves of syndicate attackers, score = waves survived
-  const endless = { active: false, wave: 0, breakT: 0, pending: false };
+  const endless = { active: false, wave: 0, breakT: 0, pending: false, daily: null, rng: Math.random };
+  // deterministic RNG for daily runs: same date = same waves for every player
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function todaySeed() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+  function seedToInt(s) {
+    let h = 2166136261;
+    for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return h >>> 0;
+  }
   let hitStop = 0;
   let shakeT = 0, shakeMag = 0, shakeDur = 1;
 
   function shake(mag, dur) {
+    if (save.settings && save.settings.shake === false) return;
     shakeMag = Math.max(shakeMag, mag);
     shakeT = dur;
     shakeDur = dur;
@@ -551,7 +661,8 @@
   const LEVEL_SCALING = [
     { hpMul: 1.0, dmgMul: 1.0 },
     { hpMul: 1.25, dmgMul: 1.1 },
-    { hpMul: 1.5, dmgMul: 1.2 }
+    { hpMul: 1.5, dmgMul: 1.2 },
+    { hpMul: 1.7, dmgMul: 1.3 }
   ];
 
   function makeEnemy(def) {
@@ -586,10 +697,12 @@
       });
     }
     if (def.type === 'boss') {
-      // the Fox Syndicate General's tank — hp is fixed, not scaled: weapon
-      // upgrades are the player's answer to it
+      // boss hp is fixed, not scaled: weapon upgrades are the player's answer to it
+      const isHarv = def.mech === 'harvester';
       return Object.assign(base, {
-        w: 300, h: 230, hp: 45, maxHp: 45, speed: 110, damage: 20, bulletDamage: 18,
+        mech: def.mech || 'tank',
+        w: 300, h: 230, hp: isHarv ? 50 : 45, maxHp: isHarv ? 50 : 45, speed: isHarv ? 130 : 110,
+        damage: 20, bulletDamage: 18,
         recoil: 0, state: 'drive', stateT: 0, fireTimer: 2.2, awake: false, ramCooldown: 4
       });
     }
@@ -682,6 +795,7 @@
     player.vy = -640;
     shake(9, 0.28);
     audio.hurt();
+    if (navigator.vibrate) navigator.vibrate(30);
     spawnParticles(player.x + player.w / 2, player.y + 20, '#ff2a4b', 10);
     if (player.hp <= 0) {
       player.hp = 0;
@@ -868,7 +982,7 @@
             e.state = 'telegraph';
             e.stateT = 0.7;
             e.vx = 0;
-          } else if (phase === 3 && e.ramCooldown <= 0 && Math.abs(dx) > 300) {
+          } else if ((phase === 3 || (e.mech === 'harvester' && phase === 2)) && e.ramCooldown <= 0 && Math.abs(dx) > 300) {
             e.state = 'ramwindup';
             e.stateT = 0.55;
             e.vx = 0;
@@ -1140,6 +1254,7 @@
       hitStop = 0.05; // freeze-frame sells the impact
       shake(7, 0.22);
       audio.enemyDie();
+      if (navigator.vibrate) navigator.vibrate(12);
       if (combo >= 3) {
         // hot streaks literally rain corn
         pickups.push({ type: 'corn', x: e.x + e.w / 2 + 30, y: e.y - 10, taken: false, bob: 0 });
@@ -1477,12 +1592,15 @@
   }
 
   function drawBoss(e) {
-    // frame map: boss2 drive / boss1 telegraph / boss0 firing / boss3 heavily
-    // damaged / boss4 wrecked. slight jitter while driving reads as tread rumble
-    let frame = 'boss2';
-    if (e.dead) frame = 'boss4';
-    else if (e.hp / e.maxHp <= 0.33) frame = 'boss3';
-    else if (e.state === 'telegraph' || e.state === 'ramwindup') frame = 'boss1';
+    // tank frame map: boss2 drive / boss1 telegraph / boss0 firing / boss3 heavily
+    // damaged / boss4 wrecked. harvester: drive/idle/fire/saw/hurt/wreck.
+    // slight jitter while driving reads as tread rumble
+    const harv = e.mech === 'harvester';
+    let frame = harv ? 'harv-drive' : 'boss2';
+    if (e.dead) frame = harv ? 'harv-wreck' : 'boss4';
+    else if (e.hp / e.maxHp <= 0.33) frame = harv ? 'harv-hurt' : 'boss3';
+    else if (e.state === 'ramwindup' || e.state === 'ram') frame = harv ? 'harv-saw' : 'boss1';
+    else if (e.state === 'telegraph') frame = harv ? 'harv-fire' : 'boss1';
     const rumble = (!e.dead && Math.abs(e.vx) > 30) ? (Math.random() - 0.5) * 3 : 0;
     const cx = e.x - camX + e.w / 2 + rumble;
     const bottomY = e.y - camY + e.h;
@@ -1506,7 +1624,7 @@
     ctx.font = '700 20px system-ui';
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffd9a8';
-    ctx.fillText('THE GENERAL', viewW / 2, y - 4);
+    ctx.fillText(boss.mech === 'harvester' ? 'THE ENFORCER' : 'THE GENERAL', viewW / 2, y - 4);
     ctx.fillStyle = '#3a1520';
     ctx.fillRect(x, y + 6, w, 16);
     ctx.fillStyle = '#e3393f';
@@ -1789,7 +1907,7 @@
     el.classList.toggle('visible', visible);
   }
   function clearOverlays() {
-    for (const el of [ui.titleOverlay, ui.levelSelectOverlay, ui.pauseOverlay, ui.completeOverlay, ui.deadOverlay, armoryOverlay]) {
+    for (const el of [ui.titleOverlay, ui.levelSelectOverlay, ui.pauseOverlay, ui.completeOverlay, ui.deadOverlay, armoryOverlay, document.getElementById('settingsOverlay'), document.getElementById('howtoOverlay')]) {
       setOverlay(el, false);
     }
   }
@@ -1831,6 +1949,14 @@
     etile.innerHTML = `<span>∞</span><span class="stars">${best ? 'best: wave ' + best : 'survive!'}</span><span class="level-name">Coop Defense</span>`;
     etile.addEventListener('click', () => { audio.ensure(); startEndless(); });
     ui.levelGrid.appendChild(etile);
+    // daily seeded run: identical waves for every player on the same date
+    const dtile = document.createElement('button');
+    dtile.className = 'level-tile daily-tile';
+    const today = todaySeed();
+    const dailyBest = (save.dailyBest && save.dailyBest.date === today) ? save.dailyBest.wave : 0;
+    dtile.innerHTML = `<span>📅</span><span class="stars">${dailyBest ? 'today: wave ' + dailyBest : 'fresh seed!'}</span><span class="level-name">Daily Defense</span>`;
+    dtile.addEventListener('click', () => { audio.ensure(); startEndless(today); });
+    ui.levelGrid.appendChild(dtile);
     setOverlay(ui.levelSelectOverlay, true);
   }
 
@@ -1862,17 +1988,42 @@
       if (endless.active) {
       const newBest = endless.wave > (save.endlessBest || 0);
       save.endlessBest = Math.max(save.endlessBest || 0, endless.wave);
+      if (endless.daily) {
+        if (!save.dailyBest) save.dailyBest = {};
+        if (save.dailyBest.date !== endless.daily || endless.wave > save.dailyBest.wave) {
+          save.dailyBest = { date: endless.daily, wave: endless.wave };
+        }
+      }
       persistSave();
-      ui.deadStats.textContent = `Survived to wave ${endless.wave}${newBest ? ' — NEW BEST!' : ' (best: ' + save.endlessBest + ')'} · Kills ${kills} · Corn +${runCorn}`;
+      ui.deadStats.textContent = `Survived to wave ${endless.wave}${newBest ? ' — NEW BEST!' : ' (best: ' + save.endlessBest + ')'} · Kills ${kills} · Corn +${runCorn}${endless.daily ? ' · DAILY ' + endless.daily : ''}`;
       if (window.__eggCloud) {
-        window.__eggCloud.track('endless_death', levelIndex, { wave: endless.wave, kills });
+        window.__eggCloud.track('endless_death', levelIndex, { wave: endless.wave, kills, daily: endless.daily });
         endlessSubmitFlow(endless.wave, kills, Math.round(performance.now() - (endless.runStart || performance.now())));
       }
     } else {
       ui.deadStats.textContent = `Kills ${kills}/${level.killTarget} · Corn +${runCorn} (safe in the bank)`;
       if (window.__eggCloud) window.__eggCloud.track('death', levelIndex, { x: Math.round(player.x), kills, hp_lost: 100 - Math.round(player.hp) });
     }
+    const shareBtn = document.getElementById('shareButton');
+    if (shareBtn) shareBtn.style.display = endless.active ? '' : 'none';
     setOverlay(ui.deadOverlay, true);
+  }
+
+  const shareButtonEl = document.getElementById('shareButton');
+  if (shareButtonEl) {
+    shareButtonEl.addEventListener('click', async () => {
+      const text = `I survived to wave ${endless.wave} in Eggsecutioner's Coop Defense — think you can hold the coop longer?`;
+      const url = location.origin + location.pathname;
+      if (navigator.share) {
+        try { await navigator.share({ title: 'Eggsecutioner', text, url }); } catch (e) { /* dismissed */ }
+      } else {
+        try {
+          await navigator.clipboard.writeText(text + ' ' + url);
+          shareButtonEl.textContent = '✓ Copied!';
+          setTimeout(() => { shareButtonEl.innerHTML = '&#128279; Share score'; }, 1600);
+        } catch (e) { /* clipboard blocked */ }
+      }
+    });
   }
 
   // ---------- endless leaderboard ----------
@@ -1892,12 +2043,13 @@
     const cloud = window.__eggCloud;
     const nameRow = document.getElementById('lbNameRow');
     if (!cloud || !cloud.configured) return;
+    const seed = endless.daily || null;
     // leaderboard always renders, submit happens if we have a name
-    cloud.fetchLeaderboard(8).then((rows) => renderLeaderboard(rows, wave));
+    cloud.fetchLeaderboard(8, seed).then((rows) => renderLeaderboard(rows, wave));
     const name = cloud.playerName();
     if (name) {
-      cloud.submitScore({ wave, kills, durationMs }).then((res) => {
-        if (res.ok) cloud.fetchLeaderboard(8).then((rows) => renderLeaderboard(rows, wave));
+      cloud.submitScore({ wave, kills, durationMs, seed }).then((res) => {
+        if (res.ok) cloud.fetchLeaderboard(8, seed).then((rows) => renderLeaderboard(rows, wave));
       });
     } else if (nameRow && wave >= 2) {
       // worth leaderboard-ing: offer the name prompt once per death
@@ -1916,11 +2068,18 @@
       panel.style.display = showing ? 'none' : '';
       if (!showing && window.__eggCloud && window.__eggCloud.configured) {
         rowsEl.innerHTML = '<div style="opacity:0.6;">loading…</div>';
-        window.__eggCloud.fetchLeaderboard(10).then((rows) => {
-          if (!rows || !rows.length) { rowsEl.innerHTML = '<div style="opacity:0.6;">no scores yet — be the first!</div>'; return; }
-          rowsEl.innerHTML = rows.map((r, i) =>
-            `<div>${i + 1}. ${r.name.replace(/[<>&]/g, '')} — wave ${r.wave} (${r.kills} kills)</div>`
-          ).join('');
+        const fmt = (rows) => rows.map((r, i) =>
+          `<div>${i + 1}. ${r.name.replace(/[<>&]/g, '')} — wave ${r.wave} (${r.kills} kills)</div>`
+        ).join('');
+        Promise.all([
+          window.__eggCloud.fetchLeaderboard(6, null),
+          window.__eggCloud.fetchLeaderboard(6, todaySeed())
+        ]).then(([openRows, dailyRows]) => {
+          let htmlOut = '<div style="font:800 11px system-ui;color:#b284ff;letter-spacing:1px;">OPEN PLAY</div>';
+          htmlOut += openRows.length ? fmt(openRows) : '<div style="opacity:0.6;">no scores yet — be the first!</div>';
+          htmlOut += '<div style="font:800 11px system-ui;color:#5eead4;letter-spacing:1px;margin-top:8px;">TODAY&#39;S DAILY</div>';
+          htmlOut += dailyRows.length ? fmt(dailyRows) : '<div style="opacity:0.6;">no daily scores yet — fresh seed!</div>';
+          rowsEl.innerHTML = htmlOut;
         });
       } else if (!showing) {
         rowsEl.innerHTML = '<div style="opacity:0.6;">leaderboard unavailable offline</div>';
@@ -1939,8 +2098,8 @@
       window.__eggCloud.setPlayerName(name);
       document.getElementById('lbNameRow').style.display = 'none';
       const durationMs = Math.round(performance.now() - (endless.runStart || performance.now()));
-      window.__eggCloud.submitScore({ wave: endless.wave, kills, durationMs }).then(() => {
-        window.__eggCloud.fetchLeaderboard(8).then((rows) => renderLeaderboard(rows, endless.wave));
+      window.__eggCloud.submitScore({ wave: endless.wave, kills, durationMs, seed: endless.daily || null }).then(() => {
+        window.__eggCloud.fetchLeaderboard(8, endless.daily || null).then((rows) => renderLeaderboard(rows, endless.wave));
       });
     });
   }
@@ -1953,9 +2112,11 @@
   }
 
   // ---------- endless Coop Defense ----------
-  function startEndless() {
+  function startEndless(dailySeed) {
     loadLevel(0); // the barnyard is home — defend it
     endless.active = true;
+    endless.daily = dailySeed || null;
+    endless.rng = dailySeed ? mulberry32(seedToInt(dailySeed)) : Math.random;
     endless.runStart = performance.now();
     endless.wave = 0;
     endless.breakT = 1.5;
@@ -1987,6 +2148,14 @@
   function spawnWave() {
     endless.wave++;
     const comp = waveComposition(endless.wave);
+    if (endless.daily) {
+      // daily shuffle: same wave number plays differently each day, but every
+      // player on the same date faces the identical layout
+      for (let i = comp.length - 1; i > 0; i--) {
+        const j = Math.floor(endless.rng() * (i + 1));
+        [comp[i], comp[j]] = [comp[j], comp[i]];
+      }
+    }
     const W = level.width;
     for (let i = 0; i < comp.length; i++) {
       const type = comp[i];
@@ -1994,7 +2163,7 @@
       // not 45-second hikes — alternating sides keeps the defense two-sided
       const fromLeft = i % 2 === 0;
       const px = player ? player.x : W / 2;
-      const x = Math.max(60, Math.min(W - 100, fromLeft ? px - 900 - Math.random() * 400 : px + 900 + Math.random() * 400));
+      const x = Math.max(60, Math.min(W - 100, fromLeft ? px - 900 - endless.rng() * 400 : px + 900 + endless.rng() * 400));
       const isAir = type === 'crow' || type === 'crowx';
       const e = makeEnemy({
         type, x, y: isAir ? 500 : 900,
@@ -2069,13 +2238,13 @@
     ctx.strokeStyle = 'rgba(15, 18, 35, 0.85)';
     ctx.lineWidth = 6;
     const label = 'COMBO x' + combo;
-    ctx.strokeText(label, viewW / 2, 108);
-    ctx.fillText(label, viewW / 2, 108);
+    ctx.strokeText(label, viewW / 2, 168);
+    ctx.fillText(label, viewW / 2, 168);
     // draining timer bar under the label
     ctx.fillStyle = 'rgba(15, 18, 35, 0.6)';
-    ctx.fillRect(viewW / 2 - 70, 118, 140, 8);
+    ctx.fillRect(viewW / 2 - 70, 178, 140, 8);
     ctx.fillStyle = '#ffbf00';
-    ctx.fillRect(viewW / 2 - 70, 118, 140 * (comboT / 4), 8);
+    ctx.fillRect(viewW / 2 - 70, 178, 140 * (comboT / 4), 8);
     ctx.restore();
   }
 
@@ -2099,8 +2268,12 @@
     if (behind > 0) {
       const pulse = 0.7 + Math.sin(elapsed * 5) * 0.3;
       ctx.font = '800 26px system-ui';
+      ctx.fillStyle = 'rgba(15, 18, 35, 0.8)';
+      ctx.beginPath();
+      ctx.roundRect(sx - 150, gy + 12, 300, 48, 12);
+      ctx.fill();
       ctx.fillStyle = `rgba(255, 217, 26, ${pulse})`;
-      ctx.fillText(`◀ ${behind} behind you`, sx, gy + 38);
+      ctx.fillText(`◀ ${behind} behind you`, sx, gy + 44);
     }
     ctx.restore();
   }
@@ -2109,6 +2282,13 @@
     if (mode === 'playing') {
       mode = 'paused';
       document.body.classList.add('paused');
+      const ps = document.getElementById('pauseStats');
+      if (endless.active) {
+        ps.style.display = '';
+        ps.textContent = `Wave ${endless.wave} · Kills ${kills} · Best wave ${save.endlessBest || 0}`;
+      } else {
+        ps.style.display = 'none';
+      }
       setOverlay(ui.pauseOverlay, true);
     } else if (mode === 'paused') {
       mode = 'playing';
@@ -2137,7 +2317,7 @@
       info.innerHTML = `<div class="w-name">${w.fullName}</div><div class="w-desc">${w.desc}</div>` +
         `<div class="w-stats"><span class="w-stat">DMG ${w.damage}</span><span class="w-stat">RATE ${w.rate}/s</span>` +
         (w.spread > 1 ? `<span class="w-stat">×${w.spread} SHOT</span>` : '') +
-        `<div class="w-dpsbar"><div class="w-dpsfill" style="width:${Math.round(dpsFrac * 100)}%"></div></div><span class="w-stat">${dps}</span></div>`;
+        `<div class="w-dpsbar"><div class="w-dpsfill" style="width:${Math.round(dpsFrac * 100)}%"></div></div><span class="w-stat">DPS ${dps}</span></div>`;
       const btn = document.createElement('button');
       btn.className = 'w-action' + (owned ? ' owned' : '');
       if (equipped) {
@@ -2164,7 +2344,7 @@
         });
       }
       const icon = document.createElement('img');
-      icon.className = 'w-icon';
+      icon.className = 'w-icon' + (key !== 'egg' ? ' tint-' + key : '');
       icon.src = 'assets/frames/prop6.png';
       icon.alt = '';
       row.appendChild(icon);
@@ -2179,14 +2359,33 @@
     renderArmory();
     setOverlay(armoryOverlay, true);
   });
-  document.getElementById('armoryBackButton').addEventListener('click', () => {
+  let armoryReturn = 'select'; // where the armory was opened from
+  function closeArmory() {
     clearOverlays();
-    showLevelSelect();
-  });
-  document.getElementById('armoryCloseX').addEventListener('click', () => {
+    if (armoryReturn === 'pause') {
+      setOverlay(ui.pauseOverlay, true);
+    } else if (armoryReturn === 'complete') {
+      setOverlay(ui.completeOverlay, true);
+    } else {
+      showLevelSelect();
+    }
+  }
+  document.getElementById('armoryBackButton').addEventListener('click', closeArmory);
+  document.getElementById('armoryCloseX').addEventListener('click', closeArmory);
+  document.getElementById('pauseArmoryButton').addEventListener('click', () => {
+    armoryReturn = 'pause';
     clearOverlays();
-    showLevelSelect();
+    renderArmory();
+    setOverlay(armoryOverlay, true);
   });
+  document.getElementById('completeArmoryButton').addEventListener('click', () => {
+    armoryReturn = 'complete';
+    clearOverlays();
+    renderArmory();
+    setOverlay(armoryOverlay, true);
+  });
+  // armory opened from level select returns to level select
+  document.getElementById('armoryButton').addEventListener('click', () => { armoryReturn = 'select'; });
 
   // ---------- intro cutscene ----------
   const cutsceneOverlay = document.getElementById('cutsceneOverlay');
@@ -2210,6 +2409,8 @@
     if (next === 'title') {
       mode = 'title';
       setOverlay(ui.titleOverlay, true);
+    } else if (next === 'play') {
+      startLevel(nextCampaignLevel());
     } else {
       showLevelSelect();
     }
@@ -2225,16 +2426,29 @@
   });
 
   // ---------- UI wiring ----------
-  document.getElementById('playButton').addEventListener('click', () => {
+  // highest unlocked level the player hasn't 1-starred yet — continuity for
+  // returning players, zero friction for new ones
+  function nextCampaignLevel() {
+    for (let i = 0; i < LEVELS.length; i++) {
+      if (i + 1 > save.unlockedLevel) return Math.max(0, save.unlockedLevel - 1);
+      if (!(save.stars[i] > 0)) return i;
+    }
+    return Math.max(0, Math.min(LEVELS.length - 1, save.unlockedLevel - 1));
+  }
+
+  function playDirect() {
     audio.ensure();
     if (!save.introSeen) {
       save.introSeen = true;
       persistSave();
-      playCutscene('select');
+      playCutscene('play');
     } else {
-      showLevelSelect();
+      startLevel(nextCampaignLevel());
     }
-  });
+  }
+
+  document.getElementById('playButton').addEventListener('click', playDirect);
+  document.getElementById('chooseLevelButton').addEventListener('click', () => { audio.ensure(); showLevelSelect(); });
   document.getElementById('introButton').addEventListener('click', () => { audio.ensure(); playCutscene('title'); });
   document.getElementById('levelBackButton').addEventListener('click', () => {
     mode = 'title';
@@ -2246,6 +2460,43 @@
   const muteButton = document.getElementById('muteButton');
   function syncMuteLabel() { muteButton.textContent = audio.muted ? 'Sound: Off' : 'Sound: On'; }
   syncMuteLabel();
+  // settings overlay
+  const settingsOverlay = document.getElementById('settingsOverlay');
+  const howtoOverlay = document.getElementById('howtoOverlay');
+  let overlayReturn = null; // 'pause' when opened mid-game
+  function openSettings(from) {
+    overlayReturn = from;
+    document.getElementById('setBtnSize').value = save.settings.btnSize;
+    document.getElementById('setBtnOpacity').value = save.settings.btnOpacity;
+    document.getElementById('setLefty').checked = !!save.settings.lefty;
+    document.getElementById('setShake').checked = save.settings.shake !== false;
+    clearOverlays();
+    setOverlay(settingsOverlay, true);
+  }
+  function closeSettings() {
+    clearOverlays();
+    if (overlayReturn === 'pause') setOverlay(ui.pauseOverlay, true);
+    else if (overlayReturn === 'select') showLevelSelect();
+    else { mode = 'title'; setOverlay(ui.titleOverlay, true); }
+  }
+  document.getElementById('settingsButton').addEventListener('click', () => openSettings('title'));
+  document.getElementById('pauseSettingsButton').addEventListener('click', () => openSettings('pause'));
+  document.getElementById('settingsCloseX').addEventListener('click', closeSettings);
+  document.getElementById('setBtnSize').addEventListener('input', (e) => { save.settings.btnSize = +e.target.value; applySettings(); persistSave(); });
+  document.getElementById('setBtnOpacity').addEventListener('input', (e) => { save.settings.btnOpacity = +e.target.value; applySettings(); persistSave(); });
+  document.getElementById('setLefty').addEventListener('change', (e) => { save.settings.lefty = e.target.checked; applySettings(); persistSave(); });
+  document.getElementById('setShake').addEventListener('change', (e) => { save.settings.shake = e.target.checked; persistSave(); });
+
+  // how-to-play overlay
+  function openHowto(from) {
+    overlayReturn = from;
+    clearOverlays();
+    setOverlay(howtoOverlay, true);
+  }
+  document.getElementById('howtoButton').addEventListener('click', () => openHowto('title'));
+  document.getElementById('pauseHowtoButton').addEventListener('click', () => openHowto('pause'));
+  document.getElementById('howtoCloseX').addEventListener('click', closeSettings); // same return logic
+
   const titleMute = document.getElementById('titleMuteButton');
   function syncTitleMute() { if (titleMute) titleMute.innerHTML = audio.muted ? '&#128263;' : '&#128266;'; }
   if (titleMute) {
@@ -2292,8 +2543,9 @@
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && mode === 'playing') togglePause();
   });
+  applySettings();
   if (IS_TOUCH) {
-    ui.controlsHint.textContent = 'Left pad to move · UP to jump ×2 · FIRE to shoot';
+    ui.controlsHint.textContent = '◀▶ move · UP jump ×2 · FIRE shoot · WPN swap';
   }
 
   // ---------- main loop ----------

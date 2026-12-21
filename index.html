@@ -12,10 +12,7 @@
   <meta property="og:type" content="website" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cellipse cx='30' cy='36' rx='20' ry='22' fill='%23fff8ea'/%3E%3Ccircle cx='40' cy='18' r='12' fill='%23fff8ea'/%3E%3Cpath d='M34 6c3-7 7-7 9 0 4-5 8-2 7 4l-19 2c-3-4-2-7 3-6z' fill='%23ff2a4b'/%3E%3Cpath d='M50 16l12 4-12 5z' fill='%23ff8c00'/%3E%3Ccircle cx='43' cy='15' r='2.8' fill='%231e1b2e'/%3E%3Crect x='40' y='30' width='24' height='7' fill='%234a4a58'/%3E%3C/svg%3E" />
   <title>Eggsecutioner</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&display=swap" />
-  <link rel="stylesheet" href="./style.css?v=0.9.0" />
+  <link rel="stylesheet" href="./style.css?v=1.0.0" />
   <link rel="manifest" href="manifest.json" />
   <link rel="apple-touch-icon" href="assets/icon-192.png" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -31,7 +28,7 @@
     <section id="hud" aria-label="Game status" hidden>
       <div class="hud-top-left">
         <div id="weaponBadge" class="weapon-badge"><img class="wb-egg" src="assets/frames/prop6.png" alt="" /><span id="weaponIcon">EGG</span></div>
-        <div class="hud-stat" id="killStat"><img class="hud-img" src="assets/frames/rat-r0c0.png" alt="enemies" /><strong id="killCount">0</strong>/<span id="killTarget">0</span></div>
+        <div class="hud-stat" id="killStat"><img class="hud-img" src="assets/frames/prop-skull.png" alt="kills" /><strong id="killCount">0</strong>/<span id="killTarget">0</span></div>
         <div class="hud-stat hud-health"><img class="hud-img" src="assets/frames/prop2.png" alt="health" /><div class="hp-bar"><div id="hpBarFill" class="hp-fill"></div></div><strong id="healthValue">100</strong></div>
         <div class="hud-stat corn-stat"><img class="hud-img" src="assets/frames/prop0.png" alt="corn" /><strong id="cornCount">0</strong></div>
       </div>
@@ -64,7 +61,12 @@
         </div>
         <p class="tagline">They scrambled the wrong chicken.</p>
         <button id="playButton" class="primary-button" type="button" disabled>Loading…</button>
-        <button id="introButton" class="secondary-button" type="button">Watch the story</button>
+        <button id="chooseLevelButton" class="secondary-button" type="button">Choose level</button>
+        <button id="introButton" class="link-button2" type="button">Watch the story</button>
+        <div class="title-footer-row">
+          <button id="howtoButton" class="mini-button" type="button">How to play</button>
+          <button id="settingsButton" class="mini-button" type="button">&#9881; Settings</button>
+        </div>
         <p class="controls-hint" id="controlsHint">&#9664;&#9654; move &middot; UP jump &times;2 &middot; FIRE shoot &middot; WPN swap</p>
         <p class="title-version" id="versionBadge">v?</p>
       </div>
@@ -87,7 +89,11 @@
     <section id="pauseOverlay" class="overlay">
       <div class="panel pause-panel">
         <h2>Paused</h2>
+        <p id="pauseStats" class="pause-stats" style="display:none;"></p>
         <button id="resumeButton" class="primary-button" type="button">Resume</button>
+        <button id="pauseArmoryButton" class="secondary-button" type="button">Armory</button>
+        <button id="pauseHowtoButton" class="secondary-button" type="button">How to play</button>
+        <button id="pauseSettingsButton" class="secondary-button" type="button">Settings</button>
         <button id="muteButton" class="secondary-button" type="button">Sound: On</button>
         <button id="restartButton" class="secondary-button" type="button">Restart Level</button>
         <button id="quitButton" class="secondary-button" type="button">Quit to Menu</button>
@@ -100,6 +106,7 @@
         <div id="starRow" class="star-row"></div>
         <p id="completeStats"></p>
         <button id="nextLevelButton" class="primary-button" type="button">Next Level</button>
+        <button id="completeArmoryButton" class="secondary-button" type="button">Spend corn in the Armory</button>
         <button id="replayButton" class="secondary-button" type="button">Replay</button>
         <button id="completeMenuButton" class="secondary-button" type="button">Menu</button>
       </div>
@@ -117,25 +124,66 @@
 
     <div id="coopToast" class="coop-toast" aria-hidden="true">COOP OPEN!</div>
 
+    <section id="settingsOverlay" class="overlay">
+      <div class="panel settings-panel">
+        <button id="settingsCloseX" class="panel-close" type="button" aria-label="Close">&#10005;</button>
+        <h2>Settings</h2>
+        <div class="setting-row">
+          <label for="setBtnSize">Button size</label>
+          <input id="setBtnSize" type="range" min="0.85" max="1.25" step="0.05" value="1" />
+        </div>
+        <div class="setting-row">
+          <label for="setBtnOpacity">Button opacity</label>
+          <input id="setBtnOpacity" type="range" min="0.45" max="1" step="0.05" value="0.78" />
+        </div>
+        <div class="setting-row toggle-row">
+          <label for="setLefty">Left-handed layout</label>
+          <input id="setLefty" type="checkbox" />
+        </div>
+        <div class="setting-row toggle-row">
+          <label for="setShake">Screen shake</label>
+          <input id="setShake" type="checkbox" checked />
+        </div>
+      </div>
+    </section>
+
+    <section id="howtoOverlay" class="overlay">
+      <div class="panel howto-panel">
+        <button id="howtoCloseX" class="panel-close" type="button" aria-label="Close">&#10005;</button>
+        <h2>How to Play</h2>
+        <div class="howto-list">
+          <p><strong>&#9664;&#9654;</strong> Move &middot; <strong>UP</strong> jump — press again mid-air to <strong>double jump</strong></p>
+          <p><strong>FIRE</strong> shoot — <em>hold it down</em>, eggs angle toward nearby enemies on their own</p>
+          <p><strong>Stomp</strong> enemies by landing on them — armored ones shrug it off</p>
+          <p><strong>WPN</strong> swap weapons mid-level once you own more than one</p>
+          <p>The <strong>coop is locked</strong> until every enemy in the level is eliminated — check the counter top-left</p>
+          <p><strong>Corn</strong> buys weapons in the Armory. Placed corn is one-time per level — grab it all</p>
+          <p><strong>Stars</strong>: finish the level, hit the kill target, end with 70+ health</p>
+          <p><strong>Coop Defense</strong>: endless waves. How long can the coop hold?</p>
+        </div>
+      </div>
+    </section>
+
     <section id="deadOverlay" class="overlay">
       <div class="panel dead-panel">
         <h2>Scrambled!</h2>
         <p id="deadStats"></p>
         <div id="lbNameRow" style="display:none;margin:10px 0 4px;">
-          <input id="lbNameInput" maxlength="20" placeholder="Name for leaderboard" style="padding:10px 12px;border-radius:10px;border:none;font:600 15px system-ui;width:170px;text-align:center;" />
+          <input id="lbNameInput" maxlength="20" placeholder="Name for leaderboard" style="padding:10px 12px;border-radius:10px;border:none;font:600 16px system-ui;width:170px;text-align:center;" />
           <button id="lbNameButton" class="primary-button" type="button" style="margin-left:6px;padding:10px 14px;">Submit</button>
         </div>
         <div id="leaderboardBox" style="display:none;margin-top:10px;text-align:left;font:500 13px/1.7 system-ui;color:#ffe9a8;max-height:150px;overflow-y:auto;"></div>
+        <button id="shareButton" class="secondary-button share-button" type="button" style="display:none;">&#128279; Share score</button>
         <button id="retryButton" class="primary-button" type="button">Retry</button>
         <button id="deadMenuButton" class="secondary-button" type="button">Menu</button>
       </div>
     </section>
   </main>
 
-<meta name="game-version" content="0.9.0" />
+<meta name="game-version" content="1.0.0" />
   <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
-  <script src="./cloud.js?v=0.9.0"></script>
-  <script src="./game.js?v=0.9.0"></script>
+  <script src="./cloud.js?v=1.0.0"></script>
+  <script src="./game.js?v=1.0.0"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

@@ -1,3 +1,12 @@
+/* self-hosted Bungee (latin subset) — no external dependency, precached by SW */
+@font-face {
+  font-family: 'Bungee';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('assets/fonts/bungee-latin.woff2') format('woff2');
+}
+
 :root {
   --ink: #1e1b2e;
   --panel-bg: rgba(20, 14, 34, 0.92);
@@ -832,3 +841,107 @@ body.paused #touchControls { display: none; }
   .title-version { margin-top: 6px; }
   .level-panel .primary-button, .level-panel .secondary-button { margin-top: 6px; }
 }
+
+/* v1.0.0 quick fixes */
+.title-mute { right: auto; left: 12px; }
+
+/* DPS number label clarity is handled in JS text; icons tinted per weapon */
+.w-icon.tint-kernel { filter: sepia(1) hue-rotate(-10deg) saturate(3.2) brightness(1.05); }
+.w-icon.tint-scrambler { filter: sepia(0.6) hue-rotate(10deg) saturate(1.4) brightness(1.15); }
+.w-icon.tint-hardboiled { filter: sepia(1) hue-rotate(-30deg) saturate(1.8) brightness(0.8); }
+.w-icon.tint-golden { filter: sepia(1) hue-rotate(5deg) saturate(5) brightness(1.1) drop-shadow(0 0 4px rgba(255,191,0,0.7)); }
+
+/* armory compaction: all 5 rows visible at 390px-tall landscape */
+@media (max-height: 500px) {
+  .weapon-row { padding: 4px 8px; gap: 6px; }
+  .weapon-row .w-desc { font-size: 0.66rem; line-height: 1.15; }
+  .w-icon { width: 30px; height: 27px; }
+  .w-stats { margin-top: 1px; }
+  .weapon-list { gap: 4px; margin-bottom: 4px; }
+  .armory-panel h2 { font-size: 1rem; }
+  .armory-corn { font-size: 0.8rem; margin: 0 0 4px; }
+}
+
+/* ---------- v1.0.0 features ---------- */
+.link-button2 {
+  background: none;
+  border: none;
+  color: #ffe9a8;
+  text-decoration: underline;
+  font: 600 14px system-ui;
+  cursor: pointer;
+  margin-top: 8px;
+  opacity: 0.8;
+  min-height: 32px;
+}
+.title-footer-row {
+  display: flex;
+  justify-content: center;
+  gap: 18px;
+  margin-top: 4px;
+}
+.mini-button {
+  background: none;
+  border: none;
+  color: rgba(255, 233, 168, 0.75);
+  font: 700 13px system-ui;
+  cursor: pointer;
+  min-height: 32px;
+  padding: 2px 6px;
+}
+.mini-button:active { color: #fff; }
+
+.pause-stats {
+  margin: 2px 0 8px;
+  font: 800 0.95rem system-ui;
+  color: var(--yellow);
+}
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 10px 2px;
+  border-bottom: 1px solid rgba(255,255,255,0.08);
+  font-weight: 700;
+}
+.setting-row label { font-size: 0.95rem; }
+.setting-row input[type="range"] { width: 150px; accent-color: var(--yellow); }
+.setting-row input[type="checkbox"] { width: 24px; height: 24px; accent-color: var(--yellow); }
+
+.howto-panel { text-align: left; }
+.howto-panel h2 { text-align: center; }
+.howto-list p {
+  margin: 8px 0;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  font-weight: 600;
+}
+.howto-list strong { color: var(--yellow); }
+
+.share-button { border-color: rgba(0, 180, 255, 0.5); color: #aee6ff; }
+
+/* left-handed layout: mirror the touch clusters */
+body.lefty .touch-left { left: auto; right: max(14px, env(safe-area-inset-right)); flex-direction: row-reverse; }
+body.lefty .touch-right { right: auto; left: max(14px, env(safe-area-inset-left)); flex-direction: row-reverse; }
+
+/* configurable button size/opacity via CSS vars set from settings */
+.control-button {
+  transform: scale(var(--btnscale, 1));
+  opacity: var(--btnopacity, 0.78);
+}
+.control-button:active,
+.control-button.held {
+  transform: scale(calc(var(--btnscale, 1) * 0.94));
+  opacity: 1;
+}
+
+/* daily defense tile — teal, distinct from open endless purple */
+.daily-tile {
+  background: linear-gradient(160deg, #1a8a7a, #0d4a44) !important;
+  border-color: rgba(94, 234, 212, 0.6) !important;
+}
+.daily-tile .level-name { color: #b8f5ea; }
+/* 5 tiles now — allow wrapping rows of 4 */
+.level-grid { grid-template-columns: repeat(5, 1fr); }

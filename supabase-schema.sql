@@ -63,6 +63,10 @@ create unique index if not exists scores_client_id_key
 revoke all on public.scores from anon, authenticated;
 grant select (id, name, wave, kills, created_at) on public.scores to anon;
 
+-- v1.0.0: daily seeded endless — nullable seed column, one row per player per board
+alter table public.scores add column if not exists seed text;
+grant select (seed) on public.scores to anon;
+
 -- ---------- score_submissions_log: server-side cadence/rate-limit evidence ----------
 create table if not exists public.score_submissions_log (
   id bigint generated always as identity primary key,

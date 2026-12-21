@@ -4,3 +4,4 @@ node_modules/
 slice_test.js
 shot-*.png
 playwright-report/
+nul

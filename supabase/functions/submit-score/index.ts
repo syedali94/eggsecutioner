@@ -123,6 +123,8 @@ serve(async (req) => {
   const wave = Number(payload.wave);
   const kills = Number(payload.kills);
   const durationMs = Number(payload.duration_ms);
+  const seedRaw = typeof payload.seed === 'string' ? payload.seed : null;
+  const seed = seedRaw && /^\d{4}-\d{2}-\d{2}$/.test(seedRaw) ? seedRaw : null;
 
   if (!/^[0-9a-f-]{36}$/i.test(clientId) || !/^[0-9a-f-]{36}$/i.test(sessionId)) {
     return jsonResponse(400, { error: 'CLIENT_ID_REQUIRED' }, origin);
@@ -173,19 +175,24 @@ serve(async (req) => {
     wave,
     kills,
     duration_ms: durationMs,
-    session_id: sessionId
+    session_id: sessionId,
+    seed
   };
 
-  const { data: existing } = await supabase
+  // one row per player per board: open play (seed null) and each daily seed
+  // are independent leaderboards
+  let existingQuery = supabase
     .from('scores')
-    .select('wave')
-    .eq('client_id', clientId)
-    .maybeSingle();
+    .select('id, wave')
+    .eq('client_id', clientId);
+  existingQuery = seed ? existingQuery.eq('seed', seed) : existingQuery.is('seed', null);
+  const { data: existingRows } = await existingQuery;
+  const existing = existingRows && existingRows.length ? existingRows[0] : null;
 
   let writeError = null;
   if (existing) {
     if (wave > existing.wave) {
-      const { error } = await supabase.from('scores').update(row).eq('client_id', clientId);
+      const { error } = await supabase.from('scores').update(row).eq('id', existing.id);
       writeError = error;
     } else {
       return jsonResponse(200, { ok: true, improved: false }, origin);

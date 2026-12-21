@@ -1,6 +1,6 @@
 // Eggsecutioner service worker — network-first for code, cache-first for heavy assets.
 // Version bump invalidates everything so deploys reach players immediately.
-const CACHE = 'eggsec-v090'; // MUST match GAME_VERSION in game.js — bump both together
+const CACHE = 'eggsec-v100'; // MUST match GAME_VERSION in game.js — bump both together
 const CORE = ['./', './index.html', './style.css', './game.js', './cloud.js', './manifest.json'];
 
 self.addEventListener('install', (e) => {
@@ -17,7 +17,7 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
-  const isAsset = /\.(png|jpg|jpeg|mp4)$/.test(url.pathname);
+  const isAsset = /\.(png|jpg|jpeg|mp4|woff2)$/.test(url.pathname);
   if (isAsset) {
     // heavy media: cache-first (they are versioned by the SW cache version)
     e.respondWith(

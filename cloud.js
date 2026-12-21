@@ -79,12 +79,14 @@
   }
 
   // ---------- leaderboard ----------
-  function fetchLeaderboard(limit) {
+  function fetchLeaderboard(limit, seed) {
     if (!configured) return Promise.resolve([]);
-    return fetch(
-      `${SUPABASE_URL}/rest/v1/scores?select=name,wave,kills,created_at&order=wave.desc,kills.desc,created_at.asc&limit=${limit || 10}`,
-      { headers }
-    )
+    // seed filter: daily board shows only today's seed, open board only seedless runs.
+    // the column is nullable; missing column (pre-migration) degrades to unfiltered.
+    let q = `${SUPABASE_URL}/rest/v1/scores?select=name,wave,kills,created_at&order=wave.desc,kills.desc,created_at.asc&limit=${limit || 10}`;
+    if (seed) q += `&seed=eq.${encodeURIComponent(seed)}`;
+    else q += '&seed=is.null';
+    return fetch(q, { headers })
       .then((r) => (r.ok ? r.json() : []))
       .catch(() => []);
   }
@@ -100,7 +102,7 @@
       turnstileWidgetId = window.turnstile.render(holder, { sitekey: TURNSTILE_SITEKEY, execution: 'execute' });
     }
   }
-  // api.js loads async — retry until it lands
+  // api.js loads async â€” retry until it lands
   let turnstileTries = 0;
   (function tryInit() {
     ensureTurnstile();
@@ -143,6 +145,7 @@
         wave: result.wave,
         kills: result.kills,
         duration_ms: result.durationMs,
+        seed: result.seed || null,
         turnstile_token: token
       })
     })
