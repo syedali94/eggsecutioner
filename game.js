@@ -1,7 +1,7 @@
 'use strict';
 // Eggsecutioner — 2D action platformer. Canvas engine, no dependencies.
 (() => {
-  const GAME_VERSION = '1.2.3';
+  const GAME_VERSION = '1.2.4';
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
 
@@ -278,6 +278,10 @@
     el.addEventListener('pointercancel', up);
     el.addEventListener('contextmenu', (e) => e.preventDefault());
   }
+  // long-pressing any image (the FIRE button's egg sprite especially) must never
+  // pop the browser save-image/share sheet — suppress context menus game-wide
+  document.addEventListener('contextmenu', (e) => e.preventDefault());
+  document.addEventListener('dragstart', (e) => e.preventDefault());
   bindTouchButton('touchLeft', () => { input.left = true; }, () => { input.left = false; });
   bindTouchButton('touchRight', () => { input.right = true; }, () => { input.right = false; });
   bindTouchButton('touchJump', pressJump, releaseJump);
