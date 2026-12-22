@@ -1,7 +1,7 @@
 'use strict';
 // Eggsecutioner — 2D action platformer. Canvas engine, no dependencies.
 (() => {
-  const GAME_VERSION = '1.2.1';
+  const GAME_VERSION = '1.2.2';
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
 
@@ -355,20 +355,20 @@
   // ---------- weapons ----------
   const WEAPONS = {
     egg:       { name: 'EGG',  fullName: 'Egg Lobber',   rate: 3.6, speed: 1120, damage: 1, spread: 1, cost: 0,
-                 desc: 'Trusty arcing eggs. Never lets a chicken down.' },
+                 desc: 'Trusty straight shots. Never lets a chicken down.' },
     kernel:    { name: 'KRNL', fullName: 'Kernel Gun',   rate: 6,   speed: 1280, damage: 1, spread: 1, cost: 50,
-                 desc: 'Rapid-fire corn kernels. Hoses down anything in front of you.', tint: '#ffd91a', size: 0.7 },
+                 desc: 'Rapid-fire corn. Hoses down anything ahead.', tint: '#ffd91a', size: 0.7 },
     scrambler: { name: 'SCRM', fullName: 'The Scrambler', rate: 2.2, speed: 1080, damage: 1, spread: 3, cost: 120,
                  desc: 'Three eggs at once in a tight fan. Crowd control.', tint: '#ffe9a8' },
     hardboiled:{ name: 'HARD', fullName: 'Hard-Boiled',  rate: 2.4, speed: 1000, damage: 3, spread: 1, cost: 200,
-                 desc: 'Piercing heavy shell. Goes clean through a line of enemies.', tint: '#c8b88e', size: 1.25, pierce: true },
+                 desc: 'Piercing heavy shell. Cleans through a line.', tint: '#c8b88e', size: 1.25, pierce: true },
     golden:    { name: 'GOLD', fullName: 'Golden Egg',   rate: 1.8, speed: 920, damage: 6, spread: 1, cost: 320,
-                 desc: 'Explodes on impact, damaging everything nearby.', tint: '#ffbf00', size: 1.3, blast: 190 },
+                 desc: 'Explodes on impact. Splash damage.', tint: '#ffbf00', size: 1.3, blast: 190 },
     drumstick: { name: 'DRUM', fullName: 'Drumstick Boomerang', rate: 1.7, speed: 1150, damage: 2, spread: 1, cost: 260,
-                 desc: 'Flies out, comes back. Hits everything twice — including whoever flanks you.',
+                 desc: 'Flies out, comes back. Hits everything twice.',
                  tint: '#c98a4a', size: 1.2, pierce: true, boomerang: true },
     heatlamp:  { name: 'HEAT', fullName: 'The Heat Lamp', rate: 0, speed: 0, damage: 0, spread: 1, cost: 420,
-                 desc: 'Continuous brooder beam. No projectiles, no mercy — everything in the line cooks.',
+                 desc: 'Continuous beam. Everything in the line cooks.',
                  tint: '#ff7a2a', beam: true, dps: 13 }
   };
 
@@ -3235,7 +3235,12 @@
     showLevelSelect();
   });
   window.addEventListener('keydown', (e) => {
-    if (e.code === 'Escape' && (mode === 'playing' || mode === 'paused')) togglePause();
+    if (e.code === 'Escape') {
+      const openOverlay = [armoryOverlay, document.getElementById('settingsOverlay'), document.getElementById('howtoOverlay')]
+        .find((ov) => ov && ov.classList.contains('visible'));
+      if (openOverlay) openOverlay.classList.remove('visible');
+      else if (mode === 'playing' || mode === 'paused') togglePause();
+    }
   });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && mode === 'playing') togglePause();
