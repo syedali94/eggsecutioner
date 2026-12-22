@@ -1,7 +1,7 @@
 'use strict';
 // Eggsecutioner — 2D action platformer. Canvas engine, no dependencies.
 (() => {
-  const GAME_VERSION = '1.1.3';
+  const GAME_VERSION = '1.1.4';
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
 
@@ -1134,43 +1134,51 @@
       player.fireCooldown = 1 / weapon.rate;
       const bx = player.facing > 0 ? player.x + player.w - 8 : player.x + 8 - 44;
       const by = player.y + 40;
-      // aim assist: gentle vertical snap toward the nearest living enemy in a
-      // forward cone — flat-horizontal shooting stays the baseline, but shots
-      // angle up/down enough to matter on mobile
-      let assistVy = 0;
+      // aim assist: true directional intercept. the shot is a velocity vector
+      // toward the predicted intercept point of the nearest valid target —
+      // horizontal-only speed used to make steep angles mathematically
+      // impossible, which is why point-blank and bird shots always whiffed
+      let assistVx = weapon.speed * player.facing, assistVy = 0;
       {
-        let bestD = 1e9, bestEdy = 0, bestT = 0;
+        let bestD = 1e9, bestVx = 0, bestVy = 0, found = false;
         for (const e of enemies) {
           if (e.dead) continue;
           const edx = (e.x + e.w / 2) - (player.x + player.w / 2);
-          if (Math.sign(edx) !== player.facing || Math.abs(edx) > 620 || Math.abs(edx) < 40) continue;
           const edy = (e.y + e.h * 0.55) - (by + 12);
-          // asymmetric tolerance: 320 up (platform enemies still ask for a jump)
-          // but 480 down — a mid-air player can angle shots onto ground enemies
-          if (edy < 0 ? Math.abs(edy) > 320 : edy > 480) continue;
-          if (Math.abs(edx) < bestD) {
-            bestD = Math.abs(edx);
-            bestT = Math.abs(edx) / weapon.speed;
-            // lead the target: predict where it will be when the egg arrives —
-            // without this, diving crows outrun every shot by a full body length
-            const evy = e.state === 'dive' ? e.diveVY : (e.vy || 0);
-            bestEdy = edy + evy * bestT;
+          const forward = Math.sign(edx) === player.facing;
+          // overlapping targets (you are standing on them) count regardless of
+          // direction — this is the jump-on-a-rat-and-shoot-down case
+          if (!forward && Math.abs(edx) > 60) continue;
+          if (Math.abs(edx) > 620) continue;
+          // generous cone both ways: 460 up (diving crows are fair game),
+          // 620 down (hop-height shots onto ground enemies)
+          if (edy < -460 || edy > 620) continue;
+          // linear intercept: bullets are gravity-free, so one lead iteration
+          // is nearly exact — leads divers vertically AND strafers horizontally
+          const evx = e.state === 'dive' ? e.diveVX : (e.vx || 0);
+          const evy = e.state === 'dive' ? e.diveVY : (e.vy || 0);
+          const dist = Math.max(1, Math.hypot(edx, edy));
+          const T = Math.max(0.05, dist / weapon.speed);
+          const tx = edx + evx * T * 0.85, ty = edy + evy * T * 0.85;
+          const len = Math.max(1, Math.hypot(tx, ty));
+          let vx = (tx / len) * weapon.speed, vy = (ty / len) * weapon.speed;
+          // never shoot backwards: steep shots still carry a nudge of forward
+          // motion, and the vertical component takes the remaining speed
+          const minFx = weapon.speed * 0.18;
+          if (vx * player.facing < minFx) {
+            vx = minFx * player.facing;
+            vy = Math.sign(ty || 1) * Math.sqrt(Math.max(0, weapon.speed * weapon.speed - vx * vx));
+          }
+          if (dist < bestD) {
+            bestD = dist; bestVx = vx; bestVy = vy; found = true;
           }
         }
-        if (bestD < 1e9) {
-          assistVy = bestEdy / Math.max(bestT, 0.06);
-          // asymmetric cap: upward stays restrained so platforms keep their
-          // challenge; downward opens up — diving shots onto ground enemies
-          // need a steep angle to physically reach them from hop height
-          const capUp = weapon.speed * 0.55;
-          const capDown = weapon.speed * 0.95;
-          assistVy = Math.max(-capUp, Math.min(capDown, assistVy));
-        }
+        if (found) { assistVx = bestVx; assistVy = bestVy; }
       }
       for (let s = 0; s < weapon.spread; s++) {
         bullets.push({
           x: bx, y: by + (s - (weapon.spread - 1) / 2) * 24,
-          w: 32, h: 24, vx: weapon.speed * player.facing, vy: assistVy, damage: weapon.damage,
+          w: 32, h: 24, vx: assistVx, vy: assistVy, damage: weapon.damage,
           weapon: save.equipped, spin: 0,
           pierce: Boolean(weapon.pierce), blast: weapon.blast || 0,
           size: weapon.size || 1, tint: weapon.tint || null, hitSet: null
@@ -2271,9 +2279,6 @@
       ['#b85a1e', '#5e2a0a'],  // scrapyard orange
       ['#c98a20', '#6e4a0c']   // henhouse bright gold
     ];
-    // mid-campaign armory signposts on the tiles themselves
-    const REC_WEAPON = { 2: 'kernel', 3: 'kernel', 4: 'scrambler', 5: 'scrambler', 6: 'hardboiled', 7: 'hardboiled' };
-    const REC_LABEL = { kernel: 'KRNL', scrambler: 'SCRM', hardboiled: 'HARD' };
     LEVELS.forEach((lvl, i) => {
       const tile = document.createElement('button');
       const locked = i + 1 > save.unlockedLevel || lvl.locked;
@@ -2282,14 +2287,11 @@
       if (!locked) tile.style.background = `linear-gradient(160deg, ${colors[0]}, ${colors[1]})`;
       const stars = save.stars[i] || 0;
       const prevName = i > 0 ? LEVELS[i - 1].name : '';
-      const recKey = REC_WEAPON[i];
-      const recHint = (!locked && recKey && !(save.weapons || []).includes(recKey))
-        ? `<span class="rec-hint">rec: ${REC_LABEL[recKey]}</span>` : '';
       const shortName = lvl.name.replace(/^The /, '');
       const shortPrev = prevName.replace(/^The /, '');
       tile.innerHTML = locked
         ? `<span class="tile-lock">&#128274;</span><span class="level-name">${shortName}</span><span class="unlock-hint">Clear ${shortPrev}</span>`
-        : `<span class="tile-num">${i + 1}</span><span class="stars">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</span><span class="level-name">${shortName}</span>${recHint}`;
+        : `<span class="tile-num">${i + 1}</span><span class="stars">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</span><span class="level-name">${shortName}</span>`;
       if (!locked) {
         tile.addEventListener('click', () => { audio.ensure(); startLevel(i); });
       }

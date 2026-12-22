@@ -1003,13 +1003,6 @@ body.lefty .touch-right { right: auto; left: max(14px, env(safe-area-inset-left)
 .level-tile .tile-num { font-size: 1.35rem; line-height: 1; }
 .level-tile .tile-lock { font-size: 1.1rem; line-height: 1; }
 .level-tile .stars { font-size: 0.68rem; }
-.level-tile .rec-hint {
-  font-size: 0.52rem;
-  font-weight: 800;
-  color: #ffe9a8;
-  opacity: 0.95;
-  line-height: 1;
-}
 /* trophy button breathes away from the star total */
 .trophy-button { margin-left: 10px; }
 /* visible scrollbar = the scroll indicator for the 10-tile grid */
