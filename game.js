@@ -1,7 +1,7 @@
 'use strict';
 // Eggsecutioner — 2D action platformer. Canvas engine, no dependencies.
 (() => {
-  const GAME_VERSION = '1.1.5';
+  const GAME_VERSION = '1.1.6';
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
 
@@ -1968,9 +1968,9 @@
       if (wpn) {
         // the gun points where the auto-aim is solving — rotated around the
         // grip so angled shots read as intent, not magic
-        const wx = cx + player.facing * H * 0.34;
-        const wy = bottomY - H * 0.42;
-        const wsize = H * 0.52;
+        const wx = cx + player.facing * H * 0.27;
+        const wy = bottomY - H * 0.44;
+        const wsize = H * 0.58;
         const ang = (player.aimAngle || 0) * player.facing;
         ctx.save();
         ctx.translate(wx, wy);
@@ -2433,7 +2433,7 @@
       const locked = i + 1 > save.unlockedLevel || lvl.locked;
       tile.className = 'level-tile' + (locked ? ' locked' : '');
       const colors = TILE_COLORS[i] || TILE_COLORS[0];
-      if (!locked) tile.style.background = `linear-gradient(160deg, ${colors[0]}, ${colors[1]})`;
+      tile.style.background = locked ? `linear-gradient(rgba(8,10,20,0.55), rgba(8,10,20,0.82)), url('assets/tiles/tile-${i}.jpg') center/cover` : `linear-gradient(rgba(8,10,20,0.14), rgba(8,10,20,0.6)), url('assets/tiles/tile-${i}.jpg') center/cover, linear-gradient(160deg, ${colors[0]}, ${colors[1]})`;
       const stars = save.stars[i] || 0;
       const prevName = i > 0 ? LEVELS[i - 1].name : '';
       const shortName = lvl.name.replace(/^The /, '');
@@ -2449,6 +2449,7 @@
     // endless mode tile — always open, shows your best wave
     const etile = document.createElement('button');
     etile.className = 'level-tile endless-tile';
+    etile.style.background = `linear-gradient(rgba(8,10,20,0.14), rgba(8,10,20,0.6)), url('assets/tiles/tile-coop.jpg') center/cover`;
     const best = save.endlessBest || 0;
     etile.innerHTML = `<span>∞</span><span class="stars">${best ? 'best: wave ' + best : 'survive!'}</span><span class="level-name">Coop Defense</span>`;
     etile.addEventListener('click', () => { audio.ensure(); startEndless(); });
@@ -2456,6 +2457,7 @@
     // daily seeded run: identical waves for every player on the same date
     const dtile = document.createElement('button');
     dtile.className = 'level-tile daily-tile';
+    dtile.style.background = `linear-gradient(rgba(8,10,20,0.14), rgba(8,10,20,0.6)), url('assets/tiles/tile-daily.jpg') center/cover`;
     const today = todaySeed();
     const dailyBest = (save.dailyBest && save.dailyBest.date === today) ? save.dailyBest.wave : 0;
     const streakN = (save.dailyStreak && save.dailyStreak.count) || 0;
