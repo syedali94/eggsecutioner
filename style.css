@@ -530,7 +530,7 @@ h2 { margin: 0 0 10px; }
     align-items: center;
     justify-content: center;
     gap: 18px;
-    background: rgba(10, 8, 20, 0.88);
+    background: rgba(10, 8, 20, 0.985);
     color: #ffe9a8;
     font: 800 24px system-ui;
     text-align: center;
@@ -981,3 +981,18 @@ body.lefty .touch-right { right: auto; left: max(14px, env(safe-area-inset-left)
   .title-footer-row { margin-top: 4px; }
   .title-version { position: static; margin-top: 2px; font-size: 0.62rem; }
 }
+
+/* v1.1.0 glitch pass */
+/* locked-tile unlock hint fits inside fixed-height tiles */
+.level-tile .unlock-hint {
+  font-size: 0.55rem;
+  line-height: 1.15;
+  padding: 0 3px;
+  font-weight: 600;
+  opacity: 0.85;
+}
+.level-tile .level-name { font-size: 0.62rem; line-height: 1.1; padding: 0 2px; }
+/* visible scrollbar = the scroll indicator for the 10-tile grid */
+.level-grid::-webkit-scrollbar { width: 8px; }
+.level-grid::-webkit-scrollbar-thumb { background: rgba(255, 211, 77, 0.5); border-radius: 4px; }
+.level-grid::-webkit-scrollbar-track { background: rgba(255,255,255,0.06); border-radius: 4px; }

@@ -1,7 +1,7 @@
 'use strict';
 // Eggsecutioner — 2D action platformer. Canvas engine, no dependencies.
 (() => {
-  const GAME_VERSION = '1.1.0';
+  const GAME_VERSION = '1.1.1';
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
 
@@ -329,8 +329,11 @@
     save.introSeen = save.introSeen || !!cloud.intro_seen;
     persistSave();
   }
-  if (window.__eggCloud && window.__eggCloud.configured) {
-    window.__eggCloud.pullSave().then(mergeCloudSave);
+  let cloudSyncReady = !(window.__eggCloud && window.__eggCloud.configured);
+  if (!cloudSyncReady) {
+    window.__eggCloud.pullSave()
+      .then((cloud) => { cloudSyncReady = true; mergeCloudSave(cloud); })
+      .catch(() => { cloudSyncReady = true; });
   }
   if (!save.settings) save.settings = { btnSize: 1, btnOpacity: 0.78, lefty: false, shake: true };
 
@@ -343,7 +346,7 @@
 
   function persistSave() {
     localStorage.setItem(SAVE_KEY, JSON.stringify(save));
-    if (window.__eggCloud) window.__eggCloud.pushSave(save);
+    if (window.__eggCloud && cloudSyncReady) window.__eggCloud.pushSave(save);
   }
 
   // ---------- weapons ----------
@@ -383,11 +386,11 @@
         { x: 2900, y: 380, w: 200, h: 24 }
       ],
       enemies: [
-        { type: 'rat', x: 500, y: 420, patrol: [430, 620] },
+        { type: 'rat', x: 680, y: 560, patrol: [640, 790] },
         { type: 'rat', x: 860, y: 330, patrol: [810, 980] },
         { type: 'rat', x: 1250, y: 560, patrol: [1100, 1420] },
         { type: 'fox', x: 1560, y: 300, patrol: [1510, 1680] },
-        { type: 'rat', x: 1900, y: 430, patrol: [1840, 2030] },
+        { type: 'rat', x: 2090, y: 560, patrol: [2050, 2190] },
         { type: 'fox', x: 2260, y: 320, patrol: [2210, 2380] },
         { type: 'rat', x: 2600, y: 560, patrol: [2450, 2780] },
         { type: 'fox', x: 2960, y: 320, patrol: [2910, 3080] }
@@ -894,10 +897,10 @@
     { hpMul: 1.25, dmgMul: 1.1 },
     { hpMul: 1.5, dmgMul: 1.2 },
     { hpMul: 1.7, dmgMul: 1.3 },
-    { hpMul: 1.85, dmgMul: 1.4 },
-    { hpMul: 2.0, dmgMul: 1.5 },
-    { hpMul: 2.15, dmgMul: 1.55 },
-    { hpMul: 2.3, dmgMul: 1.6 }
+    { hpMul: 1.85, dmgMul: 1.3 },
+    { hpMul: 2.0, dmgMul: 1.3 },
+    { hpMul: 2.15, dmgMul: 1.3 },
+    { hpMul: 2.3, dmgMul: 1.3 }
   ];
 
   function makeEnemy(def) {
@@ -1026,7 +1029,7 @@
   function damagePlayer(amount, fromX) {
     if (player.invincible > 0 || player.dead) return;
     player.hp -= amount;
-    player.invincible = 1.2;
+    player.invincible = 1.6;
     player.vx = (player.x + player.w / 2 < fromX ? -1 : 1) * 520;
     player.vy = -640;
     shake(9, 0.28);
@@ -1037,6 +1040,8 @@
       player.hp = 0;
       player.dead = true;
       spawnParticles(player.x + player.w / 2, player.y + 20, '#ffffff', 24, 260);
+      const tc = document.getElementById('touchControls');
+      if (tc) tc.hidden = true;
       setTimeout(() => { if (mode === 'playing') showDeath(); }, 900);
     }
   }
@@ -2175,6 +2180,8 @@
     pb.textContent = hasProgress ? 'Continue: ' + LEVELS[nextCampaignLevel()].name : 'Play';
   }
   function clearOverlays() {
+    const ct = document.getElementById('coopToast');
+    if (ct) ct.classList.remove('show');
     for (const el of [ui.titleOverlay, ui.levelSelectOverlay, ui.pauseOverlay, ui.completeOverlay, ui.deadOverlay, armoryOverlay, document.getElementById('settingsOverlay'), document.getElementById('howtoOverlay')]) {
       setOverlay(el, false);
     }
@@ -2190,6 +2197,18 @@
     ui.touchControls.hidden = !IS_TOUCH;
     updateHud();
     if (window.__eggCloud) window.__eggCloud.track('level_start', index, {});
+    // armory signpost: enemy hp outgrows the base egg from Silo onward — say so once
+    if (index >= 2 && (save.weapons || []).length <= 1 && !save.armoryHintSeen) {
+      save.armoryHintSeen = true;
+      persistSave();
+      const toast = document.getElementById('coopToast');
+      if (toast) {
+        const orig = toast.textContent;
+        toast.textContent = 'TIP: bigger guns in the ARMORY — pause menu';
+        setTimeout(() => { toast.classList.add('show'); }, 1200);
+        setTimeout(() => { toast.classList.remove('show'); toast.textContent = orig; }, 4200);
+      }
+    }
   }
 
   function showLevelSelect() {
@@ -2880,6 +2899,7 @@
     warp(x) { if (player) { player.x = x; player.y = 900; player.vy = 0; } },
     heal() { if (player) player.hp = 100; },
     pressFire() { input.shootEdgeT = 0.25; input.shoot = true; setTimeout(() => { input.shoot = false; }, 60); },
+    setFire(on) { input.shoot = !!on; if (on) input.shootEdgeT = 0.25; },
     setMove(dir) { input.left = dir < 0; input.right = dir > 0; },
     hop() { pressJump(); setTimeout(releaseJump, 180); },
     hurt(dmg) { if (player) damagePlayer(dmg || 999); },
