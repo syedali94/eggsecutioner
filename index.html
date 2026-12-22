@@ -67,7 +67,7 @@
           <button id="howtoButton" class="mini-button" type="button">How to play</button>
           <button id="settingsButton" class="mini-button" type="button">&#9881; Settings</button>
         </div>
-        <p class="controls-hint" id="controlsHint">&#9664;&#9654; move &middot; UP jump &times;2 &middot; FIRE shoot &middot; WPN swap</p>
+        <p class="controls-hint" id="controlsHint"><span class="glyph">&#9664;&#9654;</span> move &middot; UP jump &times;2 &middot; FIRE shoot &middot; WPN swap</p>
         <p class="title-version" id="versionBadge">v?</p>
       </div>
     </section>
@@ -75,7 +75,7 @@
     <section id="levelSelectOverlay" class="overlay">
       <div class="panel level-panel">
         <button id="lbTrophyButton" class="round-button trophy-button" type="button" aria-label="Leaderboard">&#127942;</button>
-        <h2>Select Level</h2>
+        <h2>Select Level <span id="starTotal" class="star-total"></span></h2>
         <div id="levelGrid" class="level-grid"></div>
         <div id="lbPanel" class="lb-panel" style="display:none;">
           <div class="lb-panel-head">COOP DEFENSE LEADERBOARD <button id="lbPanelClose" class="panel-close-inline" type="button">&#10005;</button></div>
@@ -103,6 +103,7 @@
     <section id="completeOverlay" class="overlay">
       <div class="panel complete-panel">
         <h2 id="completeTitle">Level Complete</h2>
+        <img id="victoryImg" class="victory-img" src="assets/victory.jpg" alt="Victory — the flock is free" style="display:none;" />
         <div id="starRow" class="star-row"></div>
         <p id="completeStats"></p>
         <button id="nextLevelButton" class="primary-button" type="button">Next Level</button>
@@ -180,10 +181,10 @@
     </section>
   </main>
 
-<meta name="game-version" content="1.0.0" />
+<meta name="game-version" content="1.1.0" />
   <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
-  <script src="./cloud.js?v=1.0.0"></script>
-  <script src="./game.js?v=1.0.0"></script>
+  <script src="./cloud.js?v=1.1.0"></script>
+  <script src="./game.js?v=1.1.0"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

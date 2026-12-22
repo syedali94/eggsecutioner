@@ -252,6 +252,24 @@ button {
   font-weight: 700;
 }
 
+.controls-hint .glyph { font-family: system-ui, -apple-system, sans-serif; }
+
+.victory-img {
+  width: 180px;
+  border-radius: 14px;
+  border: 3px solid #ffd34d;
+  margin: 4px auto 8px;
+  display: block;
+  box-shadow: 0 6px 24px rgba(255, 180, 60, 0.35);
+}
+
+.star-total {
+  font-size: 0.55em;
+  color: #ffd34d;
+  vertical-align: middle;
+  letter-spacing: 0.02em;
+}
+
 .primary-button,
 .secondary-button {
   display: block;
@@ -285,10 +303,15 @@ button {
   grid-template-columns: repeat(4, 1fr);
   gap: 10px;
   margin: 14px 0 8px;
+  max-height: min(52vh, 380px);
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
 
 .level-tile {
-  aspect-ratio: 1;
+  height: 106px;
+  padding: 4px 2px;
+  overflow: hidden;
   border-radius: 18px;
   border: 3px solid rgba(255,255,255,0.35);
   background: linear-gradient(160deg, #c2173a, #7d0e26);
@@ -944,4 +967,17 @@ body.lefty .touch-right { right: auto; left: max(14px, env(safe-area-inset-left)
 }
 .daily-tile .level-name { color: #b8f5ea; }
 /* 5 tiles now — allow wrapping rows of 4 */
-.level-grid { grid-template-columns: repeat(5, 1fr); }
+.level-grid { grid-template-columns: repeat(4, 1fr); }
+
+/* v1.1.0 — short-screen title compaction: nothing clips, everything reachable */
+@media (max-height: 430px) {
+  .title-panel { padding: 10px 22px 12px; gap: 4px; }
+  .title-panel .game-logo { max-height: 64px; }
+  .title-panel .title-chicken { max-height: 56px; }
+  .title-panel .tagline { margin: 2px 0 4px; font-size: 0.78rem; }
+  .title-panel .primary-button, .title-panel .secondary-button { padding: 8px 14px; font-size: 0.88rem; }
+  .title-panel .controls-hint { display: none; }
+  .title-panel .link-button2 { font-size: 0.75rem; margin-top: 2px; }
+  .title-footer-row { margin-top: 4px; }
+  .title-version { position: static; margin-top: 2px; font-size: 0.62rem; }
+}
