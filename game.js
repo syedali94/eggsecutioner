@@ -1,7 +1,7 @@
 'use strict';
 // Eggsecutioner — 2D action platformer. Canvas engine, no dependencies.
 (() => {
-  const GAME_VERSION = '1.1.8';
+  const GAME_VERSION = '1.1.9';
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
 
@@ -65,6 +65,7 @@
     'boss1', 'boss2', 'boss0', 'boss3', 'boss4',
     'harv-idle', 'harv-drive', 'harv-fire', 'harv-saw', 'harv-hurt', 'harv-wreck',
     'fxc-idle', 'fxc-walk', 'fxc-fire', 'fxc-barrage', 'fxc-hurt', 'fxc-wreck', 'coop',
+    'ck-idle', 'ck-walk1', 'ck-walk2', 'ck-flap', 'ck-hurt', 'ck-sprint', 'ck-dead', 'ck-aim', 'ck-celebrate',
     'wpn-egg', 'wpn-kernel', 'wpn-scrambler', 'wpn-hardboiled', 'wpn-golden', 'wpn-drumstick', 'wpn-heatlamp',
     'proj-egg', 'proj-kernel', 'proj-scrambler', 'proj-hardboiled', 'proj-golden', 'proj-drumstick', 'proj-beam'
   ];
@@ -1974,14 +1975,18 @@
     const cx = player.x - camX + player.w / 2;
     const bottomY = player.y - camY + player.h;
     const H = player.h * 1.18 * (1 + (player.stretch || 0) * 0.16 - (player.squash || 0) * 0.18);
+    const ck = (n, fallback) => SPRITES[n] ? n : fallback;
     let frame;
-    if (player.dead) frame = 'chicken-r2c2';
-    else if (player.invincible > 0.8) frame = 'chicken-r2c1'; // hurt recoil, first moments after a hit
-    else if (!player.grounded) frame = 'chicken-r2c0'; // flap
+    if (player.dead) frame = ck('ck-dead', 'chicken-r2c2');
+    else if (player.invincible > 0.8) frame = ck('ck-hurt', 'chicken-r2c1'); // hurt recoil, first moments after a hit
+    else if (!player.grounded) frame = ck('ck-flap', 'chicken-r2c0'); // flap
     else if (Math.abs(player.vx) > 30) {
-      const run = ['chicken-r0c1', 'chicken-r1c0', 'chicken-r0c2', 'chicken-r1c1'];
+      const run = SPRITES['ck-walk1'] ? ['ck-walk1', 'ck-sprint', 'ck-walk2', 'ck-sprint']
+        : ['chicken-r0c1', 'chicken-r1c0', 'chicken-r0c2', 'chicken-r1c1'];
       frame = run[Math.floor(player.walkCycle * 0.9) % run.length];
-    } else frame = 'chicken-r0c0';
+    }
+    else if (input.shoot && SPRITES['ck-aim']) frame = 'ck-aim'; // leaned-in firing stance
+    else frame = ck('ck-idle', 'chicken-r0c0');
     drawSprite(SPRITES[frame], cx, bottomY, H, player.facing < 0);
     // the weapon rides at wing height — sprite slots in when art lands
     if (!player.dead) {
@@ -1990,7 +1995,7 @@
         // the gun points where the auto-aim is solving — rotated around the
         // grip so angled shots read as intent, not magic
         const wx = cx + player.facing * H * 0.27;
-        const wy = bottomY - H * 0.44;
+        const wy = bottomY - H * 0.36;
         const wsize = H * 0.58;
         const ang = (player.aimAngle || 0) * player.facing;
         ctx.save();
