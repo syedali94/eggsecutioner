@@ -1,7 +1,7 @@
 'use strict';
 // Eggsecutioner — 2D action platformer. Canvas engine, no dependencies.
 (() => {
-  const GAME_VERSION = '1.2.0';
+  const GAME_VERSION = '1.2.1';
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
 
@@ -2344,17 +2344,17 @@
     const lines = IS_TOUCH
       ? ['<  >  move', 'UP — jump, again mid-air for double jump', 'FIRE — shoot']
       : ['Move:  \u2190 \u2192  or  A D', 'Jump:  Space  (again mid-air = double jump)', 'Shoot:  X  or  K'];
-    ctx.font = '600 21px system-ui';
+    ctx.font = '600 19px system-ui';
     ctx.textAlign = 'center';
     const w = 520;
     const x = viewW / 2;
-    const y = 196;
+    const y = 190;
     ctx.fillStyle = 'rgba(15, 18, 35, 0.72)';
     ctx.beginPath();
-    ctx.roundRect(x - w / 2, y - 32, w, 104, 14);
+    ctx.roundRect(x - w / 2, y - 34, w, 122, 14);
     ctx.fill();
     ctx.fillStyle = '#ffe9a8';
-    lines.forEach((line, i) => ctx.fillText(line, x, y + i * 30));
+    lines.forEach((line, i) => ctx.fillText(line, x, y + i * 38));
     ctx.restore();
   }
 
