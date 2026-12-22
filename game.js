@@ -1,7 +1,7 @@
 'use strict';
 // Eggsecutioner — 2D action platformer. Canvas engine, no dependencies.
 (() => {
-  const GAME_VERSION = '1.1.9';
+  const GAME_VERSION = '1.2.0';
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
 
@@ -1387,7 +1387,10 @@
         e.y = e.homeY + Math.sin(e.bobT * 2.2) * 10;
         // spot the player: telegraph first, then dive — and never start a dive
         // on a player who is airborne (mid-pit jumps are punishing enough)
-        if (!player.dead && Math.abs(dx) < 680 && player.y > e.y + 120 && player.grounded) {
+        const crowSpots = endless.active
+          ? (!player.dead && Math.abs(dx) < 1500 && player.y > e.y + 60)
+          : (!player.dead && Math.abs(dx) < 680 && player.y > e.y + 120 && player.grounded);
+        if (crowSpots) {
           e.state = 'squawk';
           e.stateT = e.kamikaze ? 0.35 : 0.6;
           audio.blip(950, 0.12, 'square', 0.07, 250);
@@ -1471,7 +1474,7 @@
     } else if (e.type === 'rat' || e.type === 'ratx') {
       // burst-charge cycle: wind-up telegraph -> fast burst (outruns the player)
       // -> tired recovery window. Dangerous in bursts, escapable overall.
-      const playerNear = Math.abs(dx) < 600 && enemyOnSameBand(e) && !player.dead;
+      const playerNear = Math.abs(dx) < 600 && (enemyOnSameBand(e) || endless.active) && !player.dead;
       if (!playerNear) {
         e.rstate = 'patrol';
         // in endless defense the syndicate converges on the coop: walk toward
@@ -1542,6 +1545,13 @@
       }
     }
 
+    // endless defense: the syndicate jumps at players camping on platforms —
+    // nowhere is safe once the wave has your scent
+    if (endless.active && !player.dead && e.grounded && !e.dead
+        && (e.type === 'rat' || e.type === 'ratx' || e.type === 'fox' || e.type === 'foxx')
+        && player.y + player.h < e.y - 70 && Math.abs(dx) < 240) {
+      e.vy = -1180;
+    }
     // walkers hop clutter whenever they are actually blocked — charge logic has
     // its own copy, this covers homing/patrol movement for rats and foxes
     if ((e.type === 'rat' || e.type === 'ratx' || e.type === 'fox' || e.type === 'foxx') && e.rstate !== 'charge') {
@@ -1799,7 +1809,7 @@
         // crossfade at band seams: each strip overdraws FADE px into the next
         // band, and the strip on top ramps its alpha in across that zone — the
         // boundary reads as a landscape dissolving into the next region
-        const FADE = 110;
+        const FADE = 46;
         const left = Math.max(-10, sx0);
         const right = Math.min(viewW + 20, sx1 + FADE) + 2;
         const width = right - left;
