@@ -1,7 +1,7 @@
 'use strict';
 // Eggsecutioner — 2D action platformer. Canvas engine, no dependencies.
 (() => {
-  const GAME_VERSION = '1.2.2';
+  const GAME_VERSION = '1.2.3';
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
 
@@ -3001,11 +3001,15 @@
       row.className = 'weapon-row' + (equipped ? ' equipped' : '');
       const info = document.createElement('div');
       info.style.flex = '1';
-      const dps = (w.rate * w.damage * w.spread).toFixed(1);
-      const dpsFrac = Math.min(1, (w.rate * w.damage * w.spread) / 10.8);
+      const rawDps = w.beam ? w.dps : w.rate * w.damage * w.spread;
+      const dps = rawDps.toFixed(1);
+      const dpsFrac = Math.min(1, rawDps / 10.8);
       info.innerHTML = `<div class="w-name">${w.fullName}</div><div class="w-desc">${w.desc}</div>` +
-        `<div class="w-stats"><span class="w-stat">DMG ${w.damage}</span><span class="w-stat">RATE ${w.rate}/s</span>` +
-        (w.spread > 1 ? `<span class="w-stat">×${w.spread} SHOT</span>` : '') +
+        `<div class="w-stats">` +
+        (w.beam
+          ? `<span class="w-stat">CONTINUOUS BEAM</span><span class="w-stat">560 RANGE</span>`
+          : `<span class="w-stat">DMG ${w.damage}</span><span class="w-stat">RATE ${w.rate}/s</span>`) +
+        (!w.beam && w.spread > 1 ? `<span class="w-stat">×${w.spread} SHOT</span>` : '') +
         `<div class="w-dpsbar"><div class="w-dpsfill" style="width:${Math.round(dpsFrac * 100)}%"></div></div><span class="w-stat">DPS ${dps}</span></div>`;
       const btn = document.createElement('button');
       btn.className = 'w-action' + (owned ? ' owned' : '');

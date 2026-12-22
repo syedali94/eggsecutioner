@@ -1,6 +1,6 @@
 // Eggsecutioner service worker — network-first for code, cache-first for heavy assets.
 // Version bump invalidates everything so deploys reach players immediately.
-const CACHE = 'eggsec-v122'; // MUST match GAME_VERSION in game.js — bump both together
+const CACHE = 'eggsec-v123'; // MUST match GAME_VERSION in game.js — bump both together
 const CORE = ['./', './index.html', './style.css', './game.js', './cloud.js', './manifest.json'];
 
 self.addEventListener('install', (e) => {
