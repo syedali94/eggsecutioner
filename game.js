@@ -1,7 +1,7 @@
 'use strict';
 // Eggsecutioner — 2D action platformer. Canvas engine, no dependencies.
 (() => {
-  const GAME_VERSION = '1.1.6';
+  const GAME_VERSION = '1.1.7';
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
 
@@ -817,7 +817,7 @@
     lvl.endX *= WORLD_SCALE;
     lvl.spawn = { x: lvl.spawn.x * WORLD_SCALE, y: lvl.spawn.y * WORLD_SCALE };
     lvl.platforms = lvl.platforms.map((p) => ({ x: p.x * WORLD_SCALE, y: p.y * WORLD_SCALE, w: p.w * WORLD_SCALE, h: p.h * WORLD_SCALE }));
-    lvl.enemies = lvl.enemies.map((e) => ({ ...e, x: e.x * WORLD_SCALE, y: e.y * WORLD_SCALE, patrol: e.patrol ? e.patrol.map((v) => v * WORLD_SCALE) : undefined }));
+    lvl.enemies = lvl.enemies.map((e) => ({ ...e, x: e.x * WORLD_SCALE, y: e.y * WORLD_SCALE, patrol: e.patrol ? [e.patrol[0] * WORLD_SCALE + 26, e.patrol[1] * WORLD_SCALE - 26] : undefined }));
     lvl.pickups = lvl.pickups.map((p) => ({ ...p, x: p.x * WORLD_SCALE, y: p.y * WORLD_SCALE }));
     // compress floating-platform vertical spread toward the ground (~0.72):
     // jump apex is ~290px, so platforms must sit within reach of each other
@@ -1774,7 +1774,8 @@
     // bias upward: ground-level play used to pin camY at max, leaving the
     // bottom ~28% of the screen as empty dirt. 640 shows enough pit depth
     // to read falls while keeping the playfield dominant.
-    const targetY = Math.max(0, Math.min(640, player.y - LOGICAL_H * 0.52));
+    const airLead = (!player.grounded && player.vy < -80) ? 96 : 0;
+    const targetY = Math.max(0, Math.min(640, player.y - airLead - LOGICAL_H * 0.52));
     camY += (targetY - camY) * Math.min(1, dt * 5);
   }
 
@@ -1794,15 +1795,35 @@
         if (!strip) continue;
         const scaleBg = LOGICAL_H / strip.height;
         const bw = strip.width * scaleBg;
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(Math.max(-10, sx0), 0, Math.min(viewW + 20, sx1) - Math.max(-10, sx0) + 2, LOGICAL_H);
-        ctx.clip();
+        // crossfade at band seams: each strip overdraws FADE px into the next
+        // band, and the strip on top ramps its alpha in across that zone — the
+        // boundary reads as a landscape dissolving into the next region
+        const FADE = 110;
+        const left = Math.max(-10, sx0);
+        const right = Math.min(viewW + 20, sx1 + FADE) + 2;
+        const width = right - left;
+        if (width <= 0) continue;
         const off = -((camX * 0.25) % bw);
-        for (let x = off - bw; x < viewW + bw; x += bw) {
-          ctx.drawImage(strip, x, -camY * 0.25, bw, LOGICAL_H + camY * 0.25 + 200);
+        const seamVisible = i > 0 && sx0 > -10;
+        const slices = seamVisible ? 22 : 1;
+        for (let s = 0; s < slices; s++) {
+          const slx = left + (width * s) / slices;
+          const slw = width / slices + 1.5;
+          let alpha = 1;
+          if (seamVisible) {
+            const mid = slx - sx0 + slw / 2;
+            if (mid < FADE) alpha = Math.max(0.04, mid / FADE);
+          }
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.beginPath();
+          ctx.rect(slx, 0, slw, LOGICAL_H);
+          ctx.clip();
+          for (let x = off - bw; x < viewW + bw; x += bw) {
+            ctx.drawImage(strip, x, -camY * 0.25, bw, LOGICAL_H + camY * 0.25 + 200);
+          }
+          ctx.restore();
         }
-        ctx.restore();
       }
       return;
     }
@@ -2082,9 +2103,9 @@
   function drawBossBar() {
     const boss = enemies.find((e) => e.type === 'boss');
     if (!boss || !boss.awake || boss.dead || mode !== 'playing') return;
-    const w = Math.min(520, viewW - 120);
+    const w = Math.min(400, viewW - 200);
     const x = (viewW - w) / 2;
-    const y = 64;
+    const y = 178;
     ctx.save();
     ctx.fillStyle = 'rgba(10, 12, 24, 0.72)';
     ctx.beginPath();
@@ -2093,7 +2114,7 @@
     ctx.font = '700 20px system-ui';
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffd9a8';
-    ctx.fillText({ tank: 'THE GENERAL', harvester: 'THE ENFORCER', foxcommander: 'THE FOX COMMANDER' }[boss.mech] || 'THE GENERAL', viewW / 2, y - 4);
+    ctx.fillText({ tank: 'THE GENERAL', harvester: 'THE ENFORCER', foxcommander: 'THE FOX COMMANDER' }[boss.mech] || 'THE GENERAL', x + w / 2, y - 4);
     ctx.fillStyle = '#3a1520';
     ctx.fillRect(x, y + 6, w, 16);
     ctx.fillStyle = '#e3393f';
@@ -2301,8 +2322,8 @@
   // fading control prompts for the first seconds of a level — the game
   // should never make players guess how to shoot
   function drawControlHints() {
-    if (mode !== 'playing' || elapsed > 6.5) return;
-    const alpha = elapsed > 5.5 ? (6.5 - elapsed) : 1;
+    if (mode !== 'playing' || elapsed > 4.6) return;
+    const alpha = elapsed > 3.6 ? (4.6 - elapsed) : 1;
     ctx.save();
     ctx.globalAlpha = alpha;
     const lines = IS_TOUCH
@@ -2312,7 +2333,7 @@
     ctx.textAlign = 'center';
     const w = 520;
     const x = viewW / 2;
-    const y = LOGICAL_H - 340;
+    const y = 196;
     ctx.fillStyle = 'rgba(15, 18, 35, 0.72)';
     ctx.beginPath();
     ctx.roundRect(x - w / 2, y - 32, w, 104, 14);
@@ -2356,7 +2377,7 @@
     // kill counter flashes green once the coop target is met
     const killStat = document.getElementById('killStat');
     if (killStat && level) killStat.classList.toggle('target-met', kills >= level.killTarget);
-    ui.killTarget.textContent = level ? level.killTarget : 0;
+    ui.killTarget.textContent = endless.active ? '∞' : (level ? level.killTarget : 0);
     ui.healthValue.textContent = Math.max(0, Math.round(player ? player.hp : 100));
     ui.cornCount.textContent = save.corn;
     ui.weaponIcon.textContent = (WEAPONS[save.equipped] || WEAPONS.egg).name;
@@ -2766,7 +2787,7 @@
       // floating platform sometimes — verticality without death pits
       if (rnd() < 0.45) {
         const pw = 260 + rnd() * 240;
-        const py = 760 + rnd() * 260;
+        const py = 880 + rnd() * 180;
         level.platforms.push({ x: x0 + 40 + rnd() * 120, y: py, w: pw, h: 48 });
         if (rnd() < 0.7) {
           pickups.push({ type: 'corn', x: x0 + 100 + rnd() * 160, y: py - 70, taken: false, bob: rnd() * 6 });
@@ -2835,19 +2856,19 @@
   function drawEndlessHud() {
     if (!endless.active || mode !== 'playing') return;
     ctx.save();
-    ctx.font = '800 30px system-ui';
-    ctx.textAlign = 'center';
+    ctx.font = '800 26px system-ui';
+    ctx.textAlign = 'right';
     const label = endless.wave === 0 ? 'GET READY…' : 'WAVE ' + endless.wave;
     ctx.strokeStyle = 'rgba(15, 18, 35, 0.85)';
     ctx.lineWidth = 6;
     ctx.fillStyle = '#ffed4a';
-    ctx.strokeText(label, viewW / 2, 66);
-    ctx.fillText(label, viewW / 2, 66);
+    ctx.strokeText(label, viewW - 40, 152);
+    ctx.fillText(label, viewW - 40, 152);
     const alive = enemies.filter((e) => !e.dead).length;
     if (endless.wave > 0) {
-      ctx.font = '600 20px system-ui';
+      ctx.font = '600 17px system-ui';
       ctx.fillStyle = '#ffe9a8';
-      ctx.fillText(alive > 0 ? alive + ' attackers left' : 'wave clear — breathe', viewW / 2, 94);
+      ctx.fillText(alive > 0 ? alive + ' attackers left' : 'wave clear — breathe', viewW - 40, 178);
     }
     // breather countdown: the few seconds between waves are the player's
     // chance to reposition, grab corn, and reload nerves — make them explicit
