@@ -1,7 +1,7 @@
 'use strict';
 // Eggsecutioner — 2D action platformer. Canvas engine, no dependencies.
 (() => {
-  const GAME_VERSION = '1.1.1';
+  const GAME_VERSION = '1.1.2';
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
 
@@ -353,7 +353,7 @@
   const WEAPONS = {
     egg:       { name: 'EGG',  fullName: 'Egg Lobber',   rate: 3.6, speed: 1120, damage: 1, spread: 1, cost: 0,
                  desc: 'Trusty arcing eggs. Never lets a chicken down.' },
-    kernel:    { name: 'KRNL', fullName: 'Kernel Gun',   rate: 6,   speed: 1280, damage: 1, spread: 1, cost: 60,
+    kernel:    { name: 'KRNL', fullName: 'Kernel Gun',   rate: 6,   speed: 1280, damage: 1, spread: 1, cost: 50,
                  desc: 'Rapid-fire corn kernels. Hoses down anything in front of you.', tint: '#ffd91a', size: 0.7 },
     scrambler: { name: 'SCRM', fullName: 'The Scrambler', rate: 2.2, speed: 1080, damage: 1, spread: 3, cost: 120,
                  desc: 'Three eggs at once in a tight fan. Crowd control.', tint: '#ffe9a8' },
@@ -433,7 +433,7 @@
         { x: 3350, y: 350, w: 180, h: 24 }
       ],
       enemies: [
-        { type: 'rat', x: 500, y: 420, patrol: [430, 600] },
+        { type: 'rat', x: 700, y: 560, patrol: [640, 820] },
         { type: 'crow', x: 850, y: 200, patrol: [700, 1050] },
         { type: 'rat', x: 1180, y: 410, patrol: [1130, 1320] },
         { type: 'fox', x: 1500, y: 290, patrol: [1460, 1620] },
@@ -486,7 +486,7 @@
       ],
       enemies: [
         // section 1 — armored rats taught alone: stomps clang off, keep firing
-        { type: 'ratx', x: 520, y: 420, patrol: [440, 680] },
+        { type: 'rat', x: 700, y: 560, patrol: [640, 860] },
         { type: 'ratx', x: 940, y: 320, patrol: [860, 1080] },
         // section 2 — shield foxes taught alone: frontal shots deflect, flank or stomp
         { type: 'foxx', x: 1700, y: 400, patrol: [1620, 1840] },
@@ -543,7 +543,7 @@
         { x: 3280, y: 470, w: 200, h: 24 }
       ],
       enemies: [
-        { type: 'rat', x: 500, y: 420, patrol: [430, 640] },
+        { type: 'rat', x: 700, y: 560, patrol: [640, 830] },
         { type: 'fox', x: 820, y: 320, patrol: [770, 940] },
         { type: 'crow', x: 1150, y: 200, patrol: [1000, 1350] },
         { type: 'fox', x: 1420, y: 400, patrol: [1360, 1560] },
@@ -599,7 +599,7 @@
         { x: 3900, y: 450, w: 180, h: 24 }
       ],
       enemies: [
-        { type: 'rat', x: 500, y: 420, patrol: [430, 640] },
+        { type: 'rat', x: 690, y: 560, patrol: [630, 800] },
         { type: 'crow', x: 850, y: 200, patrol: [700, 1050] },
         { type: 'rat', x: 1250, y: 410, patrol: [1180, 1420] },
         { type: 'crow', x: 1550, y: 180, patrol: [1400, 1800] },
@@ -659,7 +659,7 @@
         { x: 3900, y: 440, w: 180, h: 24 }
       ],
       enemies: [
-        { type: 'rat', x: 450, y: 420, patrol: [400, 620] },
+        { type: 'rat', x: 640, y: 560, patrol: [590, 760] },
         { type: 'crow', x: 800, y: 190, patrol: [650, 1000] },
         { type: 'foxx', x: 1150, y: 400, patrol: [1080, 1320] },
         { type: 'crow', x: 1500, y: 170, patrol: [1350, 1800] },
@@ -716,8 +716,8 @@
         { x: 4280, y: 370, w: 180, h: 24 }
       ],
       enemies: [
-        { type: 'ratx', x: 500, y: 420, patrol: [430, 660] },
-        { type: 'rat', x: 850, y: 320, patrol: [790, 960] },
+        { type: 'rat', x: 700, y: 560, patrol: [640, 860] },
+        { type: 'ratx', x: 850, y: 320, patrol: [790, 960] },
         { type: 'crowx', x: 1100, y: 180, patrol: [950, 1350] },
         { type: 'foxx', x: 1550, y: 400, patrol: [1480, 1700] },
         { type: 'crow', x: 1900, y: 170, patrol: [1750, 2150] },
@@ -771,7 +771,7 @@
         { x: 3650, y: 470, w: 200, h: 24 }
       ],
       enemies: [
-        { type: 'rat', x: 520, y: 420, patrol: [450, 680] },
+        { type: 'rat', x: 700, y: 560, patrol: [640, 860] },
         { type: 'fox', x: 860, y: 320, patrol: [810, 980] },
         { type: 'crow', x: 1250, y: 190, patrol: [1100, 1500] },
         { type: 'ratx', x: 1700, y: 410, patrol: [1630, 1850] },
@@ -868,6 +868,10 @@
     const d = new Date();
     return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
   }
+  function seedDaysBack(n) {
+    const d = new Date(Date.now() - n * 86400000);
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+  }
   function seedToInt(s) {
     let h = 2166136261;
     for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
@@ -894,13 +898,13 @@
 
   const LEVEL_SCALING = [
     { hpMul: 1.0, dmgMul: 1.0 },
-    { hpMul: 1.25, dmgMul: 1.1 },
-    { hpMul: 1.5, dmgMul: 1.2 },
-    { hpMul: 1.7, dmgMul: 1.3 },
-    { hpMul: 1.85, dmgMul: 1.3 },
-    { hpMul: 2.0, dmgMul: 1.3 },
-    { hpMul: 2.15, dmgMul: 1.3 },
-    { hpMul: 2.3, dmgMul: 1.3 }
+    { hpMul: 1.2, dmgMul: 1.1 },
+    { hpMul: 1.35, dmgMul: 1.2 },
+    { hpMul: 1.45, dmgMul: 1.3 },
+    { hpMul: 1.5, dmgMul: 1.3 },
+    { hpMul: 1.55, dmgMul: 1.3 },
+    { hpMul: 1.6, dmgMul: 1.3 },
+    { hpMul: 1.6, dmgMul: 1.3 }
   ];
 
   function makeEnemy(def) {
@@ -1042,7 +1046,7 @@
       spawnParticles(player.x + player.w / 2, player.y + 20, '#ffffff', 24, 260);
       const tc = document.getElementById('touchControls');
       if (tc) tc.hidden = true;
-      setTimeout(() => { if (mode === 'playing') showDeath(); }, 900);
+      setTimeout(() => { if (mode === 'playing') showDeath(); }, 420);
     }
   }
 
@@ -1111,6 +1115,8 @@
       player.y = (player.lastSafeY !== undefined ? player.lastSafeY : level.spawn.y) - 10;
       player.vx = 0;
       player.vy = 0;
+      // spawn protection: crows can't chain a dive onto a respawning player
+      player.invincible = Math.max(player.invincible, 2.2);
     }
     // remember the last grounded position as the pit respawn point
     if (player.grounded && player.invincible <= 0) {
@@ -1139,7 +1145,9 @@
           const edx = (e.x + e.w / 2) - (player.x + player.w / 2);
           if (Math.sign(edx) !== player.facing || Math.abs(edx) > 620 || Math.abs(edx) < 40) continue;
           const edy = (e.y + e.h * 0.55) - (by + 12);
-          if (Math.abs(edy) > 320) continue;
+          // asymmetric tolerance: 320 up (platform enemies still ask for a jump)
+          // but 480 down — a mid-air player can angle shots onto ground enemies
+          if (edy < 0 ? Math.abs(edy) > 320 : edy > 480) continue;
           if (Math.abs(edx) < bestD) {
             bestD = Math.abs(edx);
             bestT = Math.abs(edx) / weapon.speed;
@@ -1151,8 +1159,12 @@
         }
         if (bestD < 1e9) {
           assistVy = bestEdy / Math.max(bestT, 0.06);
-          const cap = weapon.speed * 0.55;
-          assistVy = Math.max(-cap, Math.min(cap, assistVy));
+          // asymmetric cap: upward stays restrained so platforms keep their
+          // challenge; downward opens up — diving shots onto ground enemies
+          // need a steep angle to physically reach them from hop height
+          const capUp = weapon.speed * 0.55;
+          const capDown = weapon.speed * 0.95;
+          assistVy = Math.max(-capUp, Math.min(capDown, assistVy));
         }
       }
       for (let s = 0; s < weapon.spread; s++) {
@@ -1177,7 +1189,10 @@
 
   // ---------- enemy update ----------
   function enemyOnSameBand(e) {
-    return Math.abs((e.y + e.h) - (player.y + player.h)) < 140;
+    // 230px: a hopping player is still inside the rats' world — otherwise
+    // hopspam makes you invisible to ground enemies, which neither fights
+    // nor teaches anything
+    return Math.abs((e.y + e.h) - (player.y + player.h)) < 230;
   }
 
   function updateEnemy(e, dt) {
@@ -2180,6 +2195,7 @@
     pb.textContent = hasProgress ? 'Continue: ' + LEVELS[nextCampaignLevel()].name : 'Play';
   }
   function clearOverlays() {
+    if (window.__tipTimers) { window.__tipTimers.forEach(clearTimeout); window.__tipTimers = null; }
     const ct = document.getElementById('coopToast');
     if (ct) ct.classList.remove('show');
     for (const el of [ui.titleOverlay, ui.levelSelectOverlay, ui.pauseOverlay, ui.completeOverlay, ui.deadOverlay, armoryOverlay, document.getElementById('settingsOverlay'), document.getElementById('howtoOverlay')]) {
@@ -2205,8 +2221,10 @@
       if (toast) {
         const orig = toast.textContent;
         toast.textContent = 'TIP: bigger guns in the ARMORY — pause menu';
-        setTimeout(() => { toast.classList.add('show'); }, 1200);
-        setTimeout(() => { toast.classList.remove('show'); toast.textContent = orig; }, 4200);
+        window.__tipTimers = [
+          setTimeout(() => { toast.classList.add('show'); }, 1200),
+          setTimeout(() => { toast.classList.remove('show'); toast.textContent = orig; }, 4200)
+        ];
       }
     }
   }
@@ -2219,15 +2237,36 @@
     const maxStars = LEVELS.length * 3;
     const starTotalEl = document.getElementById('starTotal');
     if (starTotalEl) starTotalEl.textContent = '★ ' + totalStars + '/' + maxStars;
+    // world color coding — tiles scan by palette, not just number
+    const TILE_COLORS = [
+      ['#3f8a3a', '#1e4a1c'],  // barnyard green
+      ['#b8912a', '#6e5410'],  // cornfields harvest gold
+      ['#4a5e78', '#232e40'],  // silo blue-grey
+      ['#8a2430', '#460f18'],  // fox den dark red
+      ['#2a7a72', '#0f3e3a'],  // highland teal
+      ['#4e5468', '#242838'],  // rooftop slate
+      ['#b85a1e', '#5e2a0a'],  // scrapyard orange
+      ['#c98a20', '#6e4a0c']   // henhouse bright gold
+    ];
+    // mid-campaign armory signposts on the tiles themselves
+    const REC_WEAPON = { 2: 'kernel', 3: 'kernel', 4: 'scrambler', 5: 'scrambler', 6: 'hardboiled', 7: 'hardboiled' };
+    const REC_LABEL = { kernel: 'KRNL', scrambler: 'SCRM', hardboiled: 'HARD' };
     LEVELS.forEach((lvl, i) => {
       const tile = document.createElement('button');
       const locked = i + 1 > save.unlockedLevel || lvl.locked;
       tile.className = 'level-tile' + (locked ? ' locked' : '');
+      const colors = TILE_COLORS[i] || TILE_COLORS[0];
+      if (!locked) tile.style.background = `linear-gradient(160deg, ${colors[0]}, ${colors[1]})`;
       const stars = save.stars[i] || 0;
       const prevName = i > 0 ? LEVELS[i - 1].name : '';
+      const recKey = REC_WEAPON[i];
+      const recHint = (!locked && recKey && !(save.weapons || []).includes(recKey))
+        ? `<span class="rec-hint">rec: ${REC_LABEL[recKey]}</span>` : '';
+      const shortName = lvl.name.replace(/^The /, '');
+      const shortPrev = prevName.replace(/^The /, '');
       tile.innerHTML = locked
-        ? `<span>&#128274;</span><span class="level-name">${lvl.name}</span><span class="unlock-hint">Clear ${prevName}</span>`
-        : `<span>${i + 1}</span><span class="stars">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</span><span class="level-name">${lvl.name}</span>`;
+        ? `<span class="tile-lock">&#128274;</span><span class="level-name">${shortName}</span><span class="unlock-hint">Clear ${shortPrev}</span>`
+        : `<span class="tile-num">${i + 1}</span><span class="stars">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</span><span class="level-name">${shortName}</span>${recHint}`;
       if (!locked) {
         tile.addEventListener('click', () => { audio.ensure(); startLevel(i); });
       }
@@ -2245,7 +2284,9 @@
     dtile.className = 'level-tile daily-tile';
     const today = todaySeed();
     const dailyBest = (save.dailyBest && save.dailyBest.date === today) ? save.dailyBest.wave : 0;
-    dtile.innerHTML = `<span>📅</span><span class="stars">${dailyBest ? 'today: wave ' + dailyBest : 'fresh seed!'}</span><span class="level-name">Daily Defense</span>`;
+    const streakN = (save.dailyStreak && save.dailyStreak.count) || 0;
+    const tileLine = dailyBest ? 'today: wave ' + dailyBest : 'fresh seed!';
+    dtile.innerHTML = `<span>📅</span><span class="stars">${tileLine}${streakN > 1 ? ' · 🔥' + streakN : ''}</span><span class="level-name">Daily Defense</span>`;
     dtile.addEventListener('click', () => { audio.ensure(); startEndless(today); });
     ui.levelGrid.appendChild(dtile);
     setOverlay(ui.levelSelectOverlay, true);
@@ -2287,9 +2328,32 @@
         if (save.dailyBest.date !== endless.daily || endless.wave > save.dailyBest.wave) {
           save.dailyBest = { date: endless.daily, wave: endless.wave };
         }
+        // daily streak: consecutive UTC days with at least one daily run
+        const today = todaySeed();
+        if (!save.dailyStreak) save.dailyStreak = { count: 0, lastDate: null };
+        const st = save.dailyStreak;
+        if (st.lastDate !== today) {
+          st.count = (st.lastDate === seedDaysBack(1)) ? st.count + 1 : 1;
+          st.lastDate = today;
+        }
+        // beat-yesterday bounty: bettering yesterday's best wave pays corn once per day
+        if (!save.dailyHistory) save.dailyHistory = {};
+        const yBest = save.dailyHistory[seedDaysBack(1)] || 0;
+        let bounty = 0;
+        if (yBest > 0 && endless.wave > yBest && save.dailyBountyDate !== today) {
+          bounty = 15;
+          save.corn += bounty;
+          save.dailyBountyDate = today;
+        }
+        save.dailyHistory[today] = Math.max(save.dailyHistory[today] || 0, endless.wave);
+        // keep the history map small — a fortnight is plenty
+        const keys = Object.keys(save.dailyHistory).sort();
+        while (keys.length > 14) { delete save.dailyHistory[keys.shift()]; }
+        window.__dailyBounty = bounty;
       }
       persistSave();
-      ui.deadStats.textContent = `Survived to wave ${endless.wave}${newBest ? ' — NEW BEST!' : ' (best: ' + save.endlessBest + ')'} · Kills ${kills} · Corn +${runCorn}${endless.daily ? ' · DAILY ' + endless.daily : ''}`;
+      ui.deadStats.textContent = `Survived to wave ${endless.wave}${newBest ? ' — NEW BEST!' : ' (best: ' + save.endlessBest + ')'} · Kills ${kills} · Corn +${runCorn}${endless.daily ? ' · DAILY ' + endless.daily : ''}${window.__dailyBounty ? ' · BEAT YESTERDAY +15 corn!' : ''}`;
+      window.__dailyBounty = 0;
       if (window.__eggCloud) {
         window.__eggCloud.track('endless_death', levelIndex, { wave: endless.wave, kills, daily: endless.daily });
         endlessSubmitFlow(endless.wave, kills, Math.round(performance.now() - (endless.runStart || performance.now())));
@@ -2297,6 +2361,16 @@
     } else {
       ui.deadStats.textContent = `Kills ${kills}/${level.killTarget} · Corn +${runCorn} (safe in the bank)`;
       if (window.__eggCloud) window.__eggCloud.track('death', levelIndex, { x: Math.round(player.x), kills, hp_lost: 100 - Math.round(player.hp) });
+      // two deaths on the same level: the armory is the answer — say so with a button
+      if (!save.deathsPerLevel) save.deathsPerLevel = {};
+      save.deathsPerLevel[levelIndex] = (save.deathsPerLevel[levelIndex] || 0) + 1;
+      persistSave();
+      const armoryNudge = document.getElementById('deadArmoryButton');
+      if (armoryNudge) {
+        const show = save.deathsPerLevel[levelIndex] >= 2;
+        armoryNudge.style.display = show ? '' : 'none';
+        if (show) armoryNudge.textContent = save.corn >= 50 ? 'Spend corn, come back stronger' : 'Armory — even cheap guns help';
+      }
     }
     const shareBtn = document.getElementById('shareButton');
     if (shareBtn) shareBtn.style.display = endless.active ? '' : 'none';
@@ -2662,6 +2736,8 @@
       setOverlay(ui.pauseOverlay, true);
     } else if (armoryReturn === 'complete') {
       setOverlay(ui.completeOverlay, true);
+    } else if (armoryReturn === 'dead') {
+      setOverlay(ui.deadOverlay, true);
     } else {
       showLevelSelect();
     }
@@ -2676,6 +2752,12 @@
   });
   document.getElementById('completeArmoryButton').addEventListener('click', () => {
     armoryReturn = 'complete';
+    clearOverlays();
+    renderArmory();
+    setOverlay(armoryOverlay, true);
+  });
+  document.getElementById('deadArmoryButton').addEventListener('click', () => {
+    armoryReturn = 'dead';
     clearOverlays();
     renderArmory();
     setOverlay(armoryOverlay, true);

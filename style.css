@@ -530,7 +530,7 @@ h2 { margin: 0 0 10px; }
     align-items: center;
     justify-content: center;
     gap: 18px;
-    background: rgba(10, 8, 20, 0.985);
+    background: #0a0814;
     color: #ffe9a8;
     font: 800 24px system-ui;
     text-align: center;
@@ -991,8 +991,51 @@ body.lefty .touch-right { right: auto; left: max(14px, env(safe-area-inset-left)
   font-weight: 600;
   opacity: 0.85;
 }
-.level-tile .level-name { font-size: 0.62rem; line-height: 1.1; padding: 0 2px; }
+.level-tile .level-name {
+  font-size: 0.55rem;
+  line-height: 1.05;
+  padding: 0 3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.level-tile .tile-num { font-size: 1.35rem; line-height: 1; }
+.level-tile .tile-lock { font-size: 1.1rem; line-height: 1; }
+.level-tile .stars { font-size: 0.68rem; }
+.level-tile .rec-hint {
+  font-size: 0.52rem;
+  font-weight: 800;
+  color: #ffe9a8;
+  opacity: 0.95;
+  line-height: 1;
+}
+/* trophy button breathes away from the star total */
+.trophy-button { margin-left: 10px; }
 /* visible scrollbar = the scroll indicator for the 10-tile grid */
 .level-grid::-webkit-scrollbar { width: 8px; }
 .level-grid::-webkit-scrollbar-thumb { background: rgba(255, 211, 77, 0.5); border-radius: 4px; }
 .level-grid::-webkit-scrollbar-track { background: rgba(255,255,255,0.06); border-radius: 4px; }
+
+/* v1.1.2 — level select fits whole campaign at 390px height without scrolling:
+   wide panel, 5x2 compact grid, armory/back share one row */
+@media (max-height: 460px) {
+  .level-panel { width: min(740px, 94vw); max-width: 94vw; padding: 10px 18px 12px; }
+  .level-panel h2 { font-size: 1.05rem; margin: 2px 0 4px; }
+  .level-grid {
+    grid-template-columns: repeat(5, 1fr);
+    gap: 7px;
+    margin: 6px 0 6px;
+    max-height: none;
+    overflow-y: visible;
+  }
+  .level-tile { height: 78px; border-radius: 12px; border-width: 2px; }
+  .level-panel > .primary-button, .level-panel > .secondary-button {
+    width: 48%;
+    display: inline-block;
+    margin: 2px 0.5%;
+    padding: 8px 6px;
+    font-size: 0.85rem;
+  }
+  .lb-panel { max-height: 160px; }
+}
