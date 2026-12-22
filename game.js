@@ -1,7 +1,7 @@
 'use strict';
 // Eggsecutioner — 2D action platformer. Canvas engine, no dependencies.
 (() => {
-  const GAME_VERSION = '1.1.4';
+  const GAME_VERSION = '1.1.5';
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
 
@@ -64,7 +64,9 @@
     'prop0', 'prop2', 'prop3', 'prop4', 'prop5', 'prop6',
     'boss1', 'boss2', 'boss0', 'boss3', 'boss4',
     'harv-idle', 'harv-drive', 'harv-fire', 'harv-saw', 'harv-hurt', 'harv-wreck',
-    'fxc-idle', 'fxc-walk', 'fxc-fire', 'fxc-barrage', 'fxc-hurt', 'fxc-wreck', 'coop'
+    'fxc-idle', 'fxc-walk', 'fxc-fire', 'fxc-barrage', 'fxc-hurt', 'fxc-wreck', 'coop',
+    'wpn-egg', 'wpn-kernel', 'wpn-scrambler', 'wpn-hardboiled', 'wpn-golden', 'wpn-drumstick', 'wpn-heatlamp',
+    'proj-egg', 'proj-kernel', 'proj-scrambler', 'proj-hardboiled', 'proj-golden', 'proj-drumstick', 'proj-beam'
   ];
   const BG_FILES = { 0: 'assets/bg-barnyard.jpg', 1: 'assets/bg-cornfield.jpg', 2: 'assets/bg-silo.jpg', 3: 'assets/bg-foxden.jpg', 4: 'assets/bg-mountain.jpg', 5: 'assets/bg-city.jpg', 6: 'assets/bg-scrapyard.jpg', 7: 'assets/bg-henhouse.jpg' };
   const BGS = {};
@@ -360,7 +362,13 @@
     hardboiled:{ name: 'HARD', fullName: 'Hard-Boiled',  rate: 2.4, speed: 1000, damage: 3, spread: 1, cost: 200,
                  desc: 'Piercing heavy shell. Goes clean through a line of enemies.', tint: '#c8b88e', size: 1.25, pierce: true },
     golden:    { name: 'GOLD', fullName: 'Golden Egg',   rate: 1.8, speed: 920, damage: 6, spread: 1, cost: 320,
-                 desc: 'Explodes on impact, damaging everything nearby.', tint: '#ffbf00', size: 1.3, blast: 190 }
+                 desc: 'Explodes on impact, damaging everything nearby.', tint: '#ffbf00', size: 1.3, blast: 190 },
+    drumstick: { name: 'DRUM', fullName: 'Drumstick Boomerang', rate: 1.7, speed: 1150, damage: 2, spread: 1, cost: 260,
+                 desc: 'Flies out, comes back. Hits everything twice — including whoever flanks you.',
+                 tint: '#c98a4a', size: 1.2, pierce: true, boomerang: true },
+    heatlamp:  { name: 'HEAT', fullName: 'The Heat Lamp', rate: 0, speed: 0, damage: 0, spread: 1, cost: 420,
+                 desc: 'Continuous brooder beam. No projectiles, no mercy — everything in the line cooks.',
+                 tint: '#ff7a2a', beam: true, dps: 13 }
   };
 
   // ---------- levels ----------
@@ -1128,59 +1136,61 @@
 
     // shooting — flat horizontal, KB style
     player.fireCooldown -= dt;
+    // the gun visibly tracks the aim target even between shots
+    {
+      const aimNow = weapon.beam ? null : computeAim(weapon, player.y + 40);
+      const target = aimNow ? Math.atan2(aimNow.vy, Math.abs(aimNow.vx)) : 0;
+      // snap fast toward a target, relax back to level slowly
+      const rate = aimNow ? 14 : 6;
+      player.aimAngle = (player.aimAngle || 0) + (target - (player.aimAngle || 0)) * Math.min(1, rate * dt);
+    }
     if (input.shootEdgeT > 0) input.shootEdgeT -= dt;
-    if ((input.shoot || input.shootEdgeT > 0) && player.fireCooldown <= 0 && !player.dead) {
+    player.beamOn = false;
+    if (weapon.beam && input.shoot && !player.dead) {
+      // continuous beam: damage ticks every frame while the trigger is held.
+      // no projectiles — everything in the line cooks
+      player.beamOn = true;
+      const dir = player.facing;
+      const bx0 = player.x + player.w / 2, by0 = player.y + 42;
+      const LEN = 560;
+      for (const e of enemies) {
+        if (e.dead) continue;
+        const ecx = e.x + e.w / 2, ecy = e.y + e.h * 0.5;
+        const fwd = (ecx - bx0) * dir;
+        if (fwd < -20 || fwd > LEN) continue;
+        if (Math.abs(ecy - by0) > e.h * 0.5 + 55) continue;
+        // riot shield still clanks — the beam splashes off the front plate
+        if (e.shielded && dir === -e.dir) {
+          e.beamFxT = (e.beamFxT || 0) - dt;
+          if (e.beamFxT <= 0) { spawnParticles(ecx - dir * 30, ecy, '#a8c8e8', 3, 120); e.beamFxT = 0.3; }
+          continue;
+        }
+        e.hp -= weapon.dps * dt;
+        e.flash = Math.max(e.flash || 0, 0.05);
+        e.beamFxT = (e.beamFxT || 0) - dt;
+        if (e.beamFxT <= 0) { spawnParticles(ecx, ecy, '#ffab3d', 2, 90); e.beamFxT = 0.18; }
+        if (e.hp <= 0) hitEnemy(e, { damage: 0, x: ecx, y: ecy });
+      }
+      player.muzzle = 0.07;
+    }
+    if (!weapon.beam && (input.shoot || input.shootEdgeT > 0) && player.fireCooldown <= 0 && !player.dead) {
       input.shootEdgeT = 0;
       player.fireCooldown = 1 / weapon.rate;
       const bx = player.facing > 0 ? player.x + player.w - 8 : player.x + 8 - 44;
       const by = player.y + 40;
-      // aim assist: true directional intercept. the shot is a velocity vector
-      // toward the predicted intercept point of the nearest valid target —
-      // horizontal-only speed used to make steep angles mathematically
-      // impossible, which is why point-blank and bird shots always whiffed
+      // aim assist: true directional intercept, shared with the gun-pointing
+      // visual so the weapon in the chicken's wing tracks the same target
       let assistVx = weapon.speed * player.facing, assistVy = 0;
       {
-        let bestD = 1e9, bestVx = 0, bestVy = 0, found = false;
-        for (const e of enemies) {
-          if (e.dead) continue;
-          const edx = (e.x + e.w / 2) - (player.x + player.w / 2);
-          const edy = (e.y + e.h * 0.55) - (by + 12);
-          const forward = Math.sign(edx) === player.facing;
-          // overlapping targets (you are standing on them) count regardless of
-          // direction — this is the jump-on-a-rat-and-shoot-down case
-          if (!forward && Math.abs(edx) > 60) continue;
-          if (Math.abs(edx) > 620) continue;
-          // generous cone both ways: 460 up (diving crows are fair game),
-          // 620 down (hop-height shots onto ground enemies)
-          if (edy < -460 || edy > 620) continue;
-          // linear intercept: bullets are gravity-free, so one lead iteration
-          // is nearly exact — leads divers vertically AND strafers horizontally
-          const evx = e.state === 'dive' ? e.diveVX : (e.vx || 0);
-          const evy = e.state === 'dive' ? e.diveVY : (e.vy || 0);
-          const dist = Math.max(1, Math.hypot(edx, edy));
-          const T = Math.max(0.05, dist / weapon.speed);
-          const tx = edx + evx * T * 0.85, ty = edy + evy * T * 0.85;
-          const len = Math.max(1, Math.hypot(tx, ty));
-          let vx = (tx / len) * weapon.speed, vy = (ty / len) * weapon.speed;
-          // never shoot backwards: steep shots still carry a nudge of forward
-          // motion, and the vertical component takes the remaining speed
-          const minFx = weapon.speed * 0.18;
-          if (vx * player.facing < minFx) {
-            vx = minFx * player.facing;
-            vy = Math.sign(ty || 1) * Math.sqrt(Math.max(0, weapon.speed * weapon.speed - vx * vx));
-          }
-          if (dist < bestD) {
-            bestD = dist; bestVx = vx; bestVy = vy; found = true;
-          }
-        }
-        if (found) { assistVx = bestVx; assistVy = bestVy; }
+        const aim = computeAim(weapon, by);
+        if (aim) { assistVx = aim.vx; assistVy = aim.vy; }
       }
       for (let s = 0; s < weapon.spread; s++) {
         bullets.push({
           x: bx, y: by + (s - (weapon.spread - 1) / 2) * 24,
           w: 32, h: 24, vx: assistVx, vy: assistVy, damage: weapon.damage,
-          weapon: save.equipped, spin: 0,
-          pierce: Boolean(weapon.pierce), blast: weapon.blast || 0,
+          weapon: save.equipped, spin: 0, noCollideT: 0.09,
+          pierce: Boolean(weapon.pierce), blast: weapon.blast || 0, boomerang: Boolean(weapon.boomerang),
           size: weapon.size || 1, tint: weapon.tint || null, hitSet: null
         });
       }
@@ -1193,6 +1203,39 @@
       player.muzzle = 0.07;
     }
     if (player.muzzle > 0) player.muzzle -= dt;
+  }
+
+  // shared aim-target solve: nearest valid enemy in the forward cone, with
+  // intercept lead. returns the shot velocity vector, or null for flat fire
+  function computeAim(weapon, muzzleY) {
+    let bestD = 1e9, bestVx = 0, bestVy = 0, found = false;
+    const by = muzzleY;
+    for (const e of enemies) {
+      if (e.dead) continue;
+      const edx = (e.x + e.w / 2) - (player.x + player.w / 2);
+      const edy = (e.y + e.h * 0.55) - (by + 12);
+      const forward = Math.sign(edx) === player.facing;
+      if (!forward && Math.abs(edx) > 60) continue;
+      if (Math.abs(edx) > 620) continue;
+      if (edy < -460 || edy > 620) continue;
+      const evx = e.state === 'dive' ? e.diveVX : (e.vx || 0);
+      const evy = e.state === 'dive' ? e.diveVY : (e.vy || 0);
+      const dist = Math.max(1, Math.hypot(edx, edy));
+      const T = Math.max(0.05, dist / weapon.speed);
+      let tx = edx + evx * T * 0.85, ty = edy + evy * T * 0.85;
+      if (Math.abs(ty) < 70) ty = 0;
+      const len = Math.max(1, Math.hypot(tx, ty));
+      let vx = (tx / len) * weapon.speed, vy = (ty / len) * weapon.speed;
+      const minFx = weapon.speed * 0.18;
+      if (vx * player.facing < minFx) {
+        vx = minFx * player.facing;
+        vy = Math.sign(ty || 1) * Math.sqrt(Math.max(0, weapon.speed * weapon.speed - vx * vx));
+      }
+      if (dist < bestD) {
+        bestD = dist; bestVx = vx; bestVy = vy; found = true;
+      }
+    }
+    return found ? { vx: bestVx, vy: bestVy } : null;
   }
 
   // ---------- enemy update ----------
@@ -1587,12 +1630,28 @@
   // ---------- projectiles & pickups ----------
   function updateProjectiles(dt) {
     for (const b of bullets) {
+      // boomerangs flip once mid-flight and fly home, able to hit everything
+      // a second time on the return leg
+      if (b.boomerang) {
+        b.ageT = (b.ageT || 0) + dt;
+        if (!b.flipped && b.ageT > 0.5) {
+          b.flipped = true;
+          b.vx = -b.vx * 0.92;
+          if (b.hitSet) b.hitSet.clear();
+        }
+      }
       b.x += b.vx * dt;
       if (b.vy) b.y += b.vy * dt;
       b.spin += dt * 12;
+      // spawn-immunity: bullets materialize at the muzzle, which can overlap
+      // the thin platform the player is standing on — without a grace window
+      // shots fired from platforms die in their own floor
+      if (b.noCollideT > 0) b.noCollideT -= dt;
       let hitSomething = false;
-      for (const p of level.platforms) {
-        if (overlaps(b, p)) { hitSomething = true; break; }
+      if (!(b.noCollideT > 0)) {
+        for (const p of level.platforms) {
+          if (overlaps(b, p)) { hitSomething = true; break; }
+        }
       }
       // golden eggs explode on any impact; blast handled below
       if (!hitSomething) {
@@ -1673,6 +1732,7 @@
       const box = { x: p.x, y: p.y, w: 44, h: 44 };
       if (!player.dead && overlaps(player, box)) {
         p.taken = true;
+        if (endless.active) p.takenAt = elapsed;
         audio.pickup();
         if (p.type === 'heart') {
           player.hp = Math.min(100, player.hp + 30);
@@ -1720,6 +1780,32 @@
 
   // ---------- rendering ----------
   function drawBackground() {
+    if (endless.active && endless.biomes && endless.biomes.length) {
+      // endless biomes: each band of the infinite walk gets its own backdrop.
+      // parallax-mapped clipping keeps the world continuous — crossing a band
+      // boundary reads as walking into a new region
+      for (let i = 0; i < endless.biomes.length; i++) {
+        const seg = endless.biomes[i];
+        const x1 = i + 1 < endless.biomes.length ? endless.biomes[i + 1].x0 : Infinity;
+        const sx0 = (seg.x0 - camX) * 0.25;
+        const sx1 = x1 === Infinity ? viewW + 200 : (x1 - camX) * 0.25;
+        if (sx1 < -50 || sx0 > viewW + 50) continue;
+        const strip = BGSTRIPS[seg.bg];
+        if (!strip) continue;
+        const scaleBg = LOGICAL_H / strip.height;
+        const bw = strip.width * scaleBg;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(Math.max(-10, sx0), 0, Math.min(viewW + 20, sx1) - Math.max(-10, sx0) + 2, LOGICAL_H);
+        ctx.clip();
+        const off = -((camX * 0.25) % bw);
+        for (let x = off - bw; x < viewW + bw; x += bw) {
+          ctx.drawImage(strip, x, -camY * 0.25, bw, LOGICAL_H + camY * 0.25 + 200);
+        }
+        ctx.restore();
+      }
+      return;
+    }
     const strip = BGSTRIPS[levelIndex];
     if (strip) {
       // the strip is two mirrored tiles pre-crossfaded at load — tile it as a
@@ -1747,15 +1833,24 @@
       : ['env7', 'env8', 'env7', 'env8', 'env7', 'env8'];
     const spacing = 640;
     for (let wx = Math.floor((camX - 100) / spacing) * spacing; wx < camX + viewW + 200; wx += spacing) {
+      let kk = kinds;
+      if (endless.active && endless.biomes) {
+        // decoration flavor follows the biome band underfoot
+        let bg = 0;
+        for (const seg of endless.biomes) { if (wx >= seg.x0) bg = seg.bg; else break; }
+        kk = bg % 2 === 1
+          ? ['env3', 'env4', 'env5', 'env4', 'env3', 'env5']
+          : ['env7', 'env8', 'env7', 'env8', 'env7', 'env8'];
+      }
       if (wx < 60) continue; // keep spawn area clean
-      const idx = Math.abs(Math.floor(wx / spacing)) % kinds.length;
-      const img = SPRITES[kinds[idx]];
+      const idx = Math.abs(Math.floor(wx / spacing)) % kk.length;
+      const img = SPRITES[kk[idx]];
       if (!img) continue;
       const jitter = ((wx * 7919) % 160) - 80;
       // skip decorations that fall inside a ground gap (levels with segmented ground)
       const onGround = level.platforms.some((p) => p.h >= 120 && wx + jitter > p.x + 40 && wx + jitter < p.x + p.w - 40);
       if (!onGround) continue;
-      const h = kinds[idx].startsWith('env3') || kinds[idx] === 'env5' ? 190 : kinds[idx] === 'env4' ? 170 : 110;
+      const h = kk[idx].startsWith('env3') || kk[idx] === 'env5' ? 190 : kk[idx] === 'env4' ? 170 : 110;
       drawSprite(img, wx + jitter - camX, groundY - camY + 6, h, (wx % 2 === 0));
     }
   }
@@ -1867,8 +1962,60 @@
       frame = run[Math.floor(player.walkCycle * 0.9) % run.length];
     } else frame = 'chicken-r0c0';
     drawSprite(SPRITES[frame], cx, bottomY, H, player.facing < 0);
+    // the weapon rides at wing height — sprite slots in when art lands
+    if (!player.dead) {
+      const wpn = SPRITES['wpn-' + save.equipped];
+      if (wpn) {
+        // the gun points where the auto-aim is solving — rotated around the
+        // grip so angled shots read as intent, not magic
+        const wx = cx + player.facing * H * 0.34;
+        const wy = bottomY - H * 0.42;
+        const wsize = H * 0.52;
+        const ang = (player.aimAngle || 0) * player.facing;
+        ctx.save();
+        ctx.translate(wx, wy);
+        ctx.rotate(ang * 0.75); // damped: full rotation reads as flailing
+        if (player.facing < 0) ctx.scale(-1, 1);
+        const ar = wpn.width / wpn.height;
+        ctx.drawImage(wpn, -wsize * ar / 2, -wsize / 2, wsize * ar, wsize);
+        ctx.restore();
+      }
+    }
+    // heat lamp beam: flickering orange line while the trigger is held
+    if (player.beamOn && !player.dead) {
+      const bx = cx + player.facing * H * 0.3;
+      const by = bottomY - H * 0.45;
+      const len = 560;
+      ctx.save();
+      if (SPRITES['proj-beam']) {
+        // the real beam art, stretched along the firing line, flickering
+        ctx.globalAlpha = 0.75 + Math.sin(elapsed * 50) * 0.2;
+        const bw2 = len, bh2 = 46 + Math.sin(elapsed * 60) * 8;
+        ctx.translate(bx, by);
+        if (player.facing < 0) ctx.scale(-1, 1);
+        ctx.drawImage(SPRITES['proj-beam'], 0, -bh2 / 2, bw2, bh2);
+      } else {
+        const flicker = 5 + Math.sin(elapsed * 60) * 2;
+        ctx.globalAlpha = 0.85;
+        const grad = ctx.createLinearGradient(bx, by, bx + player.facing * len, by);
+        grad.addColorStop(0, '#ffd91a');
+        grad.addColorStop(0.5, '#ff7a2a');
+        grad.addColorStop(1, 'rgba(255, 90, 20, 0)');
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = flicker;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(bx, by);
+        ctx.lineTo(bx + player.facing * len, by);
+        ctx.stroke();
+        ctx.lineWidth = flicker * 2.2;
+        ctx.globalAlpha = 0.22;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
     // muzzle flash centered on the gun tip right after firing
-    if (player.muzzle > 0 && SPRITES.prop4 && !player.dead) {
+    if (player.muzzle > 0 && SPRITES.prop4 && !player.dead && !(WEAPONS[save.equipped] && WEAPONS[save.equipped].beam)) {
       const fx = cx + player.facing * H * 0.44;
       const fy = bottomY - H * 0.52;
       drawSpriteCentered(SPRITES.prop4, fx, fy, 58, player.facing < 0, Math.min(1, player.muzzle / 0.04));
@@ -2010,18 +2157,19 @@
       const sx = b.x - camX + 16;
       const sy = b.y - camY + 12;
       const size = 40 * (b.size || 1);
-      if (SPRITES.prop6) {
+      const pimg = SPRITES['proj-' + b.weapon] || SPRITES.prop6;
+      if (pimg) {
         ctx.save();
         ctx.translate(sx, sy);
         if (b.vx < 0) ctx.scale(-1, 1);
-        // weapon tinting: kernel small, golden glows
         if (b.tint === '#ffbf00') {
           ctx.shadowColor = '#ffbf00';
           ctx.shadowBlur = 18;
         }
-        const img = SPRITES.prop6;
-        const w = size * (img.width / img.height);
-        ctx.drawImage(img, -w / 2, -size / 2, w, size);
+        // boomerangs spin as they fly — it is a thrown drumstick after all
+        if (b.boomerang) ctx.rotate((b.ageT || 0) * 14);
+        const w = size * (pimg.width / pimg.height);
+        ctx.drawImage(pimg, -w / 2, -size / 2, w, size);
         ctx.restore();
       } else {
         ctx.fillStyle = b.tint || '#fff8ea';
@@ -2096,6 +2244,7 @@
   }
 
   function drawEndFlag() {
+    if (endless.active) return; // defense never ends — there is no coop to reach
     const sx = level.endX - camX;
     if (sx < -120 || sx > viewW + 120) return;
     // coop exit: the henhouse art, sitting on the ground
@@ -2512,6 +2661,14 @@
     endless.active = true;
     endless.daily = dailySeed || null;
     endless.rng = dailySeed ? mulberry32(seedToInt(dailySeed)) : Math.random;
+    // terrain generation uses its own rng stream so daily wave shuffles stay
+    // deterministic regardless of how fast individual players explore
+    endless.terrainRng = dailySeed ? mulberry32(seedToInt(dailySeed + ':terrain')) : Math.random;
+    endless.genX = level.width;
+    // biome bands: the backdrop shifts as you push deeper — barnyard first,
+    // then any of the eight worlds in seeded order
+    endless.biomes = [{ x0: 0, bg: 0 }];
+    endless.nextBiomeX = 2400 + endless.terrainRng() * 1200;
     endless.runStart = performance.now();
     endless.wave = 0;
     endless.breakT = 1.5;
@@ -2542,7 +2699,9 @@
 
   function spawnWave() {
     endless.wave++;
-    const comp = waveComposition(endless.wave);
+    const bossRound = endless.wave % 5 === 0;
+    let comp = waveComposition(endless.wave);
+    if (bossRound) comp = comp.slice(0, Math.ceil(comp.length / 2)); // escort, not an army
     if (endless.daily) {
       // daily shuffle: same wave number plays differently each day, but every
       // player on the same date faces the identical layout
@@ -2570,15 +2729,83 @@
         const hpMul = endless.wave <= 10 ? 1 + (endless.wave - 1) * 0.12 : 2.08 + (endless.wave - 10) * 0.05;
         e.hp = Math.ceil(e.hp * hpMul);
         if (endless.wave > 8) e.speed = Math.min(e.speed * (1 + (endless.wave - 8) * 0.06), e.speed * 1.6);
+        if (endless.wave > 10) e.damage = Math.round(e.damage * Math.min(1.5, 1 + (endless.wave - 10) * 0.05));
       }
       enemies.push(e);
+    }
+    if (bossRound) {
+      // every fifth wave the syndicate sends a mech — tank, harvester, then
+      // the commander, rotating, hardening with each appearance
+      const mech = ['tank', 'harvester', 'foxcommander'][(Math.floor(endless.wave / 5) - 1) % 3];
+      const bx = Math.min(level.width - 400, player.x + 700);
+      const boss = makeEnemy({
+        type: 'boss', x: bx, y: 900, mech,
+        patrol: [Math.max(80, player.x - 900), Math.min(level.width - 80, player.x + 1500)]
+      });
+      const hpMul = 1 + endless.wave * 0.06;
+      boss.hp = Math.ceil(boss.hp * hpMul);
+      boss.maxHp = boss.hp;
+      enemies.push(boss);
+      audio.blip(110, 0.6, 'sawtooth', 0.14, -60);
+      shake(9, 0.5);
     }
     updateHud();
     audio.blip(300, 0.3, 'square', 0.1, 200);
   }
 
+  function extendEndlessTerrain() {
+    // the walk never ends: ground extends ahead of the player forever, with
+    // scattered platforms, corn and hearts — survival resources keep flowing
+    const ground = level.platforms[0];
+    const rnd = endless.terrainRng;
+    while (endless.genX < player.x + 2600) {
+      const x0 = endless.genX;
+      const seg = 380 + rnd() * 240;
+      // floating platform sometimes — verticality without death pits
+      if (rnd() < 0.45) {
+        const pw = 260 + rnd() * 240;
+        const py = 760 + rnd() * 260;
+        level.platforms.push({ x: x0 + 40 + rnd() * 120, y: py, w: pw, h: 48 });
+        if (rnd() < 0.7) {
+          pickups.push({ type: 'corn', x: x0 + 100 + rnd() * 160, y: py - 70, taken: false, bob: rnd() * 6 });
+        }
+      }
+      // ground corn — the steady trickle that keeps a long run alive
+      if (rnd() < 0.75) {
+        pickups.push({ type: 'corn', x: x0 + seg * (0.3 + rnd() * 0.5), y: 1160, taken: false, bob: rnd() * 6 });
+      }
+      // hearts are scarce but they never stop coming
+      if (rnd() < 0.14) {
+        pickups.push({ type: 'heart', x: x0 + seg * (0.2 + rnd() * 0.6), y: 1150, taken: false, bob: rnd() * 6 });
+      }
+      endless.genX += seg;
+      if (endless.genX >= endless.nextBiomeX) {
+        const curBg = endless.biomes[endless.biomes.length - 1].bg;
+        let nb = curBg;
+        while (nb === curBg) nb = Math.floor(rnd() * 8);
+        endless.biomes.push({ x0: endless.genX, bg: nb });
+        endless.nextBiomeX = endless.genX + 2400 + rnd() * 1200;
+      }
+    }
+    ground.w = endless.genX + 800;
+    level.width = endless.genX + 800;
+    // prune the far past: dead corpses and hoovered pickups behind the player
+    // would otherwise accumulate forever in a long run
+    enemies = enemies.filter((e) => !(e.dead && e.x < player.x - 2600));
+    // resource regeneration: hearts and corn you hoovered hours ago grow back
+    // — without this, backtracking in a long defense is a death sentence
+    for (const p of pickups) {
+      if (p.taken && p.takenAt !== undefined && elapsed - p.takenAt > 18 + (Math.floor(p.x) % 9)) {
+        p.taken = false;
+        p.takenAt = undefined;
+        p.bob = 0;
+      }
+    }
+  }
+
   function updateEndless(dt) {
     if (!endless.active || mode !== 'playing' || player.dead) return;
+    extendEndlessTerrain();
     const alive = enemies.some((e) => !e.dead);
     if (!alive) {
       endless.breakT -= dt;
@@ -2597,7 +2824,7 @@
       }
       if (endless.breakT <= 0) {
         endless.pending = false;
-        endless.breakT = 3;
+        endless.breakT = 4;
         spawnWave();
       }
     }
@@ -2619,6 +2846,34 @@
       ctx.font = '600 20px system-ui';
       ctx.fillStyle = '#ffe9a8';
       ctx.fillText(alive > 0 ? alive + ' attackers left' : 'wave clear — breathe', viewW / 2, 94);
+    }
+    // breather countdown: the few seconds between waves are the player's
+    // chance to reposition, grab corn, and reload nerves — make them explicit
+    if (endless.wave > 0 && alive === 0 && endless.breakT > 0 && !player.dead) {
+      const nextWave = endless.wave + 1;
+      const bossNext = nextWave % 5 === 0;
+      const secs = Math.ceil(endless.breakT);
+      const pulse = 1 + Math.sin(elapsed * 6) * 0.04;
+      ctx.save();
+      ctx.translate(viewW / 2, LOGICAL_H * 0.34);
+      ctx.scale(pulse, pulse);
+      ctx.textAlign = 'center';
+      ctx.font = '800 25px system-ui';
+      ctx.fillStyle = 'rgba(15, 18, 35, 0.78)';
+      const bw = 420, bh = 96;
+      ctx.beginPath();
+      ctx.roundRect(-bw / 2, -bh / 2, bw, bh, 16);
+      ctx.fill();
+      ctx.fillStyle = '#8aff9a';
+      ctx.font = '800 24px system-ui';
+      ctx.fillText('WAVE ' + endless.wave + ' CLEARED!', 0, -16);
+      ctx.fillStyle = bossNext ? '#ff6b4a' : '#ffed4a';
+      ctx.font = '800 27px system-ui';
+      ctx.fillText((bossNext ? '⚠ MECH INCOMING ⚠ ' : 'WAVE ' + nextWave + ' INCOMING') , 0, 14);
+      ctx.fillStyle = '#ffe9a8';
+      ctx.font = '700 22px system-ui';
+      ctx.fillText(secs + '…', 0, 40);
+      ctx.restore();
     }
     ctx.restore();
   }
@@ -2644,7 +2899,7 @@
   }
 
   function drawCoopLockedHint() {
-    if (!level || kills >= level.killTarget) return;
+    if (!level || endless.active || kills >= level.killTarget) return;
     if (player.x + player.w < level.endX - 500) return;
     const sx = Math.min(level.endX - camX + 40, viewW - 270);
     const gy = 1240 - camY - 300 + Math.sin(elapsed * 3) * 8;
@@ -3016,7 +3271,8 @@
         endlessWave: endless.wave, endlessActive: endless.active,
         player: player ? { x: player.x, y: player.y, hp: player.hp, grounded: player.grounded, dead: player.dead, vx: player.vx, facing: player.facing, fireCooldown: player.fireCooldown } : null,
         bullets: bullets.map((b) => ({ x: Math.round(b.x), y: Math.round(b.y), vx: b.vx, vy: Math.round(b.vy) })),
-        enemies: enemies.map((e) => ({ x: e.x, y: e.y, w: e.w, h: e.h, type: e.type, dead: e.dead })),
+        enemies: enemies.map((e) => ({ x: e.x, y: e.y, w: e.w, h: e.h, type: e.type, dead: e.dead, hp: e.hp, rstate: e.rstate, state: e.state })),
+        weapon: save.equipped, beamOn: player ? !!player.beamOn : false,
         platforms: level ? level.platforms.map((p) => ({ x: p.x, y: p.y, w: p.w, h: p.h })) : [],
         endX: level ? level.endX : 0
       };
