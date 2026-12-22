@@ -1044,3 +1044,17 @@ body.lefty .touch-right { right: auto; left: max(14px, env(safe-area-inset-left)
   .pause-panel h2 { font-size: 1.3rem; margin: 2px 0 4px; }
   .pause-panel button { padding: 8px 10px; font-size: 0.85rem; min-height: 0; }
 }
+
+/* v1.1.8 — tip variant of the toast: quiet dark-gold panel language, smaller */
+.coop-toast.tip {
+  background: linear-gradient(180deg, rgba(24,28,48,0.96), rgba(14,16,30,0.96));
+  color: #ffd98a;
+  font-size: 0.95rem;
+  font-weight: 700;
+  font-family: Inter, system-ui, sans-serif;
+  letter-spacing: 0.01em;
+  padding: 10px 22px;
+  border: 2px solid rgba(255, 217, 138, 0.4);
+  box-shadow: 0 6px 20px rgba(0,0,0,0.45);
+  top: 24%;
+}

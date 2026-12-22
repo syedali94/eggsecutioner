@@ -1,7 +1,7 @@
 'use strict';
 // Eggsecutioner — 2D action platformer. Canvas engine, no dependencies.
 (() => {
-  const GAME_VERSION = '1.1.7';
+  const GAME_VERSION = '1.1.8';
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
 
@@ -2095,7 +2095,7 @@
     const cx = e.x - camX + e.w / 2 + rumble;
     const bottomY = e.y - camY + e.h + bob;
     ctx.save();
-    if (e.flash > 0 && !e.dead) ctx.filter = 'brightness(2.2) saturate(0.4)';
+    if (e.flash > 0 && !e.dead) ctx.filter = 'brightness(1.5) saturate(0.85) sepia(0.3) hue-rotate(-30deg)';
     drawSprite(SPRITES[frame], cx, bottomY, e.h * 1.35, e.dir < 0);
     ctx.restore();
   }
@@ -2398,7 +2398,7 @@
   function clearOverlays() {
     if (window.__tipTimers) { window.__tipTimers.forEach(clearTimeout); window.__tipTimers = null; }
     const ct = document.getElementById('coopToast');
-    if (ct) ct.classList.remove('show');
+    if (ct) { ct.classList.remove('show'); ct.classList.remove('tip'); }
     for (const el of [ui.titleOverlay, ui.levelSelectOverlay, ui.pauseOverlay, ui.completeOverlay, ui.deadOverlay, armoryOverlay, document.getElementById('settingsOverlay'), document.getElementById('howtoOverlay')]) {
       setOverlay(el, false);
     }
@@ -2422,9 +2422,10 @@
       if (toast) {
         const orig = toast.textContent;
         toast.textContent = 'TIP: bigger guns in the ARMORY — pause menu';
+        toast.classList.add('tip');
         window.__tipTimers = [
           setTimeout(() => { toast.classList.add('show'); }, 1200),
-          setTimeout(() => { toast.classList.remove('show'); toast.textContent = orig; }, 4200)
+          setTimeout(() => { toast.classList.remove('show'); toast.classList.remove('tip'); toast.textContent = orig; }, 4200)
         ];
       }
     }
