@@ -1,7 +1,7 @@
 'use strict';
 // Eggsecutioner — 2D action platformer. Canvas engine, no dependencies.
 (() => {
-  const GAME_VERSION = '1.1.2';
+  const GAME_VERSION = '1.1.3';
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
 
@@ -64,7 +64,7 @@
     'prop0', 'prop2', 'prop3', 'prop4', 'prop5', 'prop6',
     'boss1', 'boss2', 'boss0', 'boss3', 'boss4',
     'harv-idle', 'harv-drive', 'harv-fire', 'harv-saw', 'harv-hurt', 'harv-wreck',
-    'fxc-idle', 'fxc-walk', 'fxc-fire', 'fxc-barrage', 'fxc-hurt', 'fxc-wreck'
+    'fxc-idle', 'fxc-walk', 'fxc-fire', 'fxc-barrage', 'fxc-hurt', 'fxc-wreck', 'coop'
   ];
   const BG_FILES = { 0: 'assets/bg-barnyard.jpg', 1: 'assets/bg-cornfield.jpg', 2: 'assets/bg-silo.jpg', 3: 'assets/bg-foxden.jpg', 4: 'assets/bg-mountain.jpg', 5: 'assets/bg-city.jpg', 6: 'assets/bg-scrapyard.jpg', 7: 'assets/bg-henhouse.jpg' };
   const BGS = {};
@@ -944,7 +944,7 @@
       const bossHp = { tank: 45, harvester: 50, foxcommander: 65 }[mech] || 45;
       return Object.assign(base, {
         mech,
-        w: 300, h: 230, hp: bossHp, maxHp: bossHp, speed: mech === 'harvester' ? 130 : mech === 'foxcommander' ? 100 : 110,
+        w: 300, h: 230, hp: bossHp, maxHp: bossHp, speed: mech === 'harvester' ? 190 : mech === 'foxcommander' ? 150 : 160,
         damage: 15, bulletDamage: 18,
         recoil: 0, state: 'drive', stateT: 0, fireTimer: 2.2, awake: false, ramCooldown: 4
       });
@@ -1225,6 +1225,14 @@
         const phase = frac <= 0.33 ? 3 : frac <= 0.66 ? 2 : 1;
         e.stateT -= dt;
         e.ramCooldown -= dt;
+        e.animT = (e.animT || 0) + dt;
+        if (e.fireVis > 0) e.fireVis -= dt;
+        // battle damage smokes: phase 2 occasionally, phase 3 constantly
+        e.smokeT = (e.smokeT || 0) - dt;
+        if (!e.dead && phase >= 2 && e.smokeT <= 0) {
+          spawnParticles(eCX + (Math.random() - 0.5) * 120, e.y + 40, '#555566', 2, 60);
+          e.smokeT = phase === 3 ? 0.28 : 0.8;
+        }
 
         if (e.state === 'drive') {
           // trundle toward the player, staying inside the arena bounds
@@ -1232,30 +1240,39 @@
           e.vx = want;
           if (e.x < e.patrol[0]) e.vx = Math.abs(e.vx);
           if (e.x + e.w > e.patrol[1]) e.vx = -Math.abs(e.vx);
-          e.dir = dx > 0 ? 1 : -1;
+          if (Math.abs(dx) > 90) e.dir = dx > 0 ? 1 : -1;
           e.fireTimer -= dt;
           if (e.fireTimer <= 0) {
             e.state = 'telegraph';
             e.stateT = 0.7;
             e.vx = 0;
-          } else if ((phase === 3 || (e.mech === 'harvester' && phase === 2)) && e.ramCooldown <= 0 && Math.abs(dx) > 300) {
+          } else if ((phase === 3 || (e.mech === 'harvester' && phase === 2)) && e.ramCooldown <= 0 && Math.abs(dx) > 200) {
             e.state = 'ramwindup';
             e.stateT = 0.55;
             e.vx = 0;
           }
         } else if (e.state === 'telegraph') {
-          e.vx = 0;
+          e.vx = Math.sign(dx) * e.speed * 0.45;
+          if (e.x < e.patrol[0]) e.vx = Math.abs(e.vx);
+          if (e.x + e.w > e.patrol[1]) e.vx = -Math.abs(e.vx);
           if (e.stateT <= 0) {
-            // cannon volley — count and spread scale with phase
+            // cannon volley — ballistic-solved at the player's position with
+            // slight lead. count scales with phase, later shells scatter wide
             const dir = dx > 0 ? 1 : -1;
             const shells = phase === 3 ? 3 : phase === 2 ? 2 : 1;
+            const sx = eCX + dir * 130 - 20, sy = e.y + 70;
+            const px = player.x + player.w / 2, py = player.y + player.h * 0.6;
             for (let i = 0; i < shells; i++) {
+              const scatter = i === 0 ? 0 : (i % 2 === 1 ? 1 : -1) * (60 + i * 70);
+              const tx = px + player.vx * 0.45 + scatter;
+              const T = Math.max(0.7, Math.min(1.5, Math.abs(tx - sx) / 480));
               enemyBullets.push({
-                x: eCX + dir * 130 - 20, y: e.y + 70, w: 40, h: 28,
-                vx: dir * (430 + i * 90), vy: -260 - i * 60, grav: 900,
+                x: sx, y: sy, w: 40, h: 28,
+                vx: (tx - sx) / T, vy: (py - sy - 0.5 * 900 * T * T) / T, grav: 900,
                 damage: e.bulletDamage, glow: Math.random() * 4, shell: true
               });
             }
+            e.fireVis = 0.4;
             audio.blip(120, 0.3, 'sawtooth', 0.14, -100);
             shake(6, 0.2);
             spawnParticles(eCX + dir * 140, e.y + 80, '#ffb35a', 10, 200);
@@ -1270,13 +1287,20 @@
               // missile barrage instead of a charge: arcing shells force the
               // player to keep moving or eat the rain
               const bdir = dx > 0 ? 1 : -1;
+              const px = player.x + player.w / 2, py = player.y + player.h * 0.5;
               for (let i = 0; i < 5; i++) {
+                // missiles rain in a spread around the player's position — the
+                // answer is to move, not to stand inside the pattern
+                const sx = eCX - 20, sy = e.y - 30;
+                const tx = px + (i - 2) * 130 + player.vx * 0.4;
+                const T = 0.9 + (i % 2) * 0.25;
                 enemyBullets.push({
-                  x: eCX - 40 + i * 20, y: e.y - 30, w: 34, h: 24,
-                  vx: bdir * (150 + i * 120), vy: -760 - (i % 2) * 140, grav: 900,
+                  x: sx, y: sy, w: 34, h: 24,
+                  vx: (tx - sx) / T, vy: (py - sy - 0.5 * 900 * T * T) / T, grav: 900,
                   damage: e.bulletDamage, glow: Math.random() * 4, shell: true
                 });
               }
+              e.fireVis = 0.5;
               audio.blip(160, 0.4, 'sawtooth', 0.14, 200);
               shake(7, 0.3);
               e.state = 'drive';
@@ -1413,11 +1437,12 @@
       } else if (e.rstate === 'windup') {
         e.rtimer -= dt;
         e.vx = 0;
-        e.dir = dx > 0 ? 1 : -1;
+        if (Math.abs(dx) > 70) e.dir = dx > 0 ? 1 : -1;
         if (e.rtimer <= 0) { e.rstate = 'charge'; e.rtimer = 1.1; }
       } else if (e.rstate === 'charge') {
         e.rtimer -= dt;
-        e.vx = Math.sign(dx) * e.chargeSpeed;
+        if (Math.abs(dx) > 70) e.dir = dx > 0 ? 1 : -1;
+        e.vx = e.dir * e.chargeSpeed;
         // hop over hay bales / low walls blocking the charge
         e.blockedT = Math.abs(e.vx) > 50 && Math.abs(e.x - (e.lastX || e.x)) < 0.5 ? (e.blockedT || 0) + dt : 0;
         if (e.blockedT > 0.25 && e.grounded) {
@@ -1428,7 +1453,8 @@
       } else {
         // tired: slow stagger — this is the player's escape/punish window
         e.rtimer -= dt;
-        e.vx = Math.sign(dx) * e.speed * 0.5;
+        if (Math.abs(dx) > 70) e.dir = dx > 0 ? 1 : -1;
+        e.vx = e.dir * e.speed * 0.5;
         if (e.rtimer <= 0) { e.rstate = 'windup'; e.rtimer = 0.45; }
       }
     } else if (e.type === 'fox' || e.type === 'foxx') {
@@ -1436,7 +1462,7 @@
       const inRange = Math.abs(dx) < 900 && enemyOnSameBand(e) && !player.dead;
       if (inRange) {
         e.vx = 0;
-        e.dir = dx > 0 ? 1 : -1;
+        if (Math.abs(dx) > 70) e.dir = dx > 0 ? 1 : -1;
         e.fireCooldown -= dt;
         if (e.fireCooldown <= 0 && e.telegraph <= 0) {
           e.telegraph = 0.45;
@@ -1876,13 +1902,22 @@
     const fm = BOSS_FRAMES[e.mech] || BOSS_FRAMES.tank;
     let frame = fm.base;
     if (e.dead) frame = fm.dead;
-    else if (e.hp / e.maxHp <= 0.33) frame = fm.hurt;
+    else if (e.flash > 0.08) frame = fm.hurt; // hit flinch
     else if (e.state === 'ramwindup' || e.state === 'ram') frame = fm.ram;
-    else if (e.state === 'telegraph') frame = fm.telegraph;
+    else if (e.state === 'telegraph' || e.fireVis > 0) frame = fm.telegraph;
+    else if (e.hp / e.maxHp <= 0.33) frame = fm.hurt; // battle-damaged base
     else if (e.mech === 'foxcommander' && !e.awake) frame = 'fxc-idle';
-    const rumble = (!e.dead && Math.abs(e.vx) > 30) ? (Math.random() - 0.5) * 3 : 0;
+    else if (Math.abs(e.vx) > 30) {
+      // driving alternates idle/drive frames — the machine visibly works
+      const idle = { tank: null, harvester: 'harv-idle', foxcommander: 'fxc-idle' }[e.mech];
+      if (idle && Math.floor((e.animT || 0) * 5) % 2 === 0) frame = idle;
+    }
+    // driving bobs the whole chassis; the ram shakes it hard
+    const moving = !e.dead && Math.abs(e.vx) > 30;
+    const rumble = moving ? (Math.random() - 0.5) * (e.state === 'ram' ? 8 : 3) : 0;
+    const bob = moving ? Math.abs(Math.sin((e.animT || 0) * 8)) * -7 : 0;
     const cx = e.x - camX + e.w / 2 + rumble;
-    const bottomY = e.y - camY + e.h;
+    const bottomY = e.y - camY + e.h + bob;
     ctx.save();
     if (e.flash > 0 && !e.dead) ctx.filter = 'brightness(2.2) saturate(0.4)';
     drawSprite(SPRITES[frame], cx, bottomY, e.h * 1.35, e.dir < 0);
@@ -2055,26 +2090,14 @@
   function drawEndFlag() {
     const sx = level.endX - camX;
     if (sx < -120 || sx > viewW + 120) return;
-    // coop exit: red barn door sitting on the ground
+    // coop exit: the henhouse art, sitting on the ground
     const gy = 1240 - camY;
-    ctx.fillStyle = '#c2173a';
-    ctx.fillRect(sx - 40, gy - 200, 160, 200);
-    ctx.fillStyle = '#8a0e26';
-    ctx.beginPath();
-    ctx.moveTo(sx - 56, gy - 200);
-    ctx.lineTo(sx + 40, gy - 280);
-    ctx.lineTo(sx + 136, gy - 200);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = '#6b0a1c';
-    ctx.lineWidth = 5;
-    ctx.strokeRect(sx - 40, gy - 200, 160, 200);
-    ctx.fillStyle = '#5c5c6e';
-    ctx.fillRect(sx + 8, gy - 110, 64, 110);
-    ctx.fillStyle = '#ffd91a';
-    ctx.font = '900 30px system-ui';
-    ctx.textAlign = 'center';
-    ctx.fillText('COOP', sx + 40, gy - 140);
+    if (SPRITES.coop) {
+      drawSprite(SPRITES.coop, sx + 40, gy, 330, false);
+    } else {
+      ctx.fillStyle = '#c2173a';
+      ctx.fillRect(sx - 40, gy - 200, 160, 200);
+    }
   }
 
   function render() {
